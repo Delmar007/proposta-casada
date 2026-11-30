@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
       sellerId: userId,
       listingType,
       category: String(body.category || (listingType === 'property' ? 'Residências' : 'Carros')),
+      subcategory: body.subcategory ? String(body.subcategory) : undefined,
       dealTypes: Array.isArray(body.dealTypes) ? body.dealTypes : ['no_dinheiro'],
       desiredTradeIn: body.desiredTradeIn ? String(body.desiredTradeIn) : undefined,
       brand: String(body.brand || (listingType === 'property' ? body.propertyType || 'Imóvel' : '')),

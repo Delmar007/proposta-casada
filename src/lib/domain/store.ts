@@ -337,6 +337,7 @@ export class MarketplaceStore {
       id: v.id,
       listingType: v.listingType,
       category: v.category,
+      subcategory: v.subcategory,
       dealTypes: v.dealTypes,
       desiredTradeIn: v.desiredTradeIn,
       brand: v.brand,
@@ -425,6 +426,7 @@ export class MarketplaceStore {
     sellerId: string;
     listingType: 'vehicle' | 'property';
     category: string;
+    subcategory?: string;
     dealTypes: PublicVehicle['dealTypes'];
     desiredTradeIn?: string;
     brand: string;
@@ -468,6 +470,7 @@ export class MarketplaceStore {
       sellerId: input.sellerId,
       listingType: input.listingType,
       category: input.category,
+      subcategory: input.subcategory,
       dealTypes: input.dealTypes && input.dealTypes.length > 0 ? input.dealTypes : ['no_dinheiro'],
       desiredTradeIn: input.desiredTradeIn,
       brand: input.brand,

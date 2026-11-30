@@ -106,21 +106,29 @@ export default function MarketplaceHomePage() {
       }
 
       if (activeSubcategory) {
-        const subTokens = normalizeText(activeSubcategory)
-          .split(/[\/\s]+/)
-          .filter((t) => t.length >= 3);
-        const haystack = normalizeText(
-          [
-            v.propertyType ?? '',
-            v.brand,
-            v.model,
-            v.version,
-            v.description,
-            itemCategory,
-          ].join(' ')
-        );
-        const matchesSub = subTokens.some((tok) => haystack.includes(tok));
-        if (!matchesSub) return false;
+        const normActiveSub = normalizeText(activeSubcategory);
+        if (v.subcategory && normalizeText(v.subcategory) === normActiveSub) {
+          // correspondência exata com a subcategoria salva no anúncio
+        } else {
+          const subTokens = normActiveSub
+            .split(/[\/\s]+/)
+            .filter((t) => t.length >= 2);
+          const haystack = normalizeText(
+            [
+              v.subcategory ?? '',
+              v.propertyType ?? '',
+              v.brand,
+              v.model,
+              v.version,
+              v.description,
+              itemCategory,
+            ].join(' ')
+          );
+          const matchesSub =
+            haystack.includes(normActiveSub) ||
+            subTokens.some((tok) => haystack.includes(tok));
+          if (!matchesSub) return false;
+        }
       }
 
       const q = normalizeText(searchQuery.trim());

@@ -29,6 +29,7 @@ export interface PublicVehicle {
   id: string;
   listingType?: 'vehicle' | 'property';
   category?: string;
+  subcategory?: string;
   dealTypes?: DealTypeOption[];
   desiredTradeIn?: string;
   brand: string;

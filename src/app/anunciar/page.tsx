@@ -507,6 +507,7 @@ export default function AnunciarPage() {
         ? {
             listingType: 'property',
             category,
+            subcategory: selectedSubcategory || propertyType || undefined,
             dealTypes,
             brand: propertyType,
             model: propertyTitle || propertyType,
@@ -536,6 +537,7 @@ export default function AnunciarPage() {
         : {
             listingType: 'vehicle',
             category,
+            subcategory: selectedSubcategory || undefined,
             dealTypes,
             desiredTradeIn:
               showDesiredTradeInBox && desiredTradeInSummary
@@ -902,9 +904,15 @@ export default function AnunciarPage() {
 
           {/* 3. Dados Específicos (Veículo Móvel vs Imóvel) */}
           <div className="space-y-4 rounded-2xl border border-logo-purple/25 bg-logo-purple/20 p-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider sm:text-[15px] text-uva-800">
-              3. {isProperty ? `Dados do Imóvel (${category})` : `Dados do Veículo (${category})`}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-uva-800 sm:text-[15px]">
+                3. {isProperty ? 'Dados do Imóvel' : 'Dados do Veículo'}
+              </h2>
+              <span className="inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-xs font-extrabold text-logo-purple shadow-2xs ring-1 ring-logo-purple/20">
+                {category}
+                {selectedSubcategory ? ` / ${selectedSubcategory}` : ''}
+              </span>
+            </div>
 
             {isProperty ? (
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
