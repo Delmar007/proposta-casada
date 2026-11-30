@@ -62,6 +62,10 @@ export default function VehicleDetailPage() {
   const [modality, setModality] = useState<NegotiationModality>(initialModality);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [submittedNegotiation, setSubmittedNegotiation] = useState<{
+    id: string;
+    code: string;
+  } | null>(null);
 
   // Modalidade A: Somente em dinheiro
   const [cashOnlyAmount, setCashOnlyAmount] = useState('92000');
@@ -313,7 +317,12 @@ export default function VehicleDetailPage() {
         return;
       }
 
-      router.push(`/negociacoes/${data.negotiation.id}`);
+      setSubmitting(false);
+      setSubmittedNegotiation({
+        id: data.negotiation.id,
+        code: data.negotiation.code,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
       setError('Erro de comunicação ao enviar proposta.');
       setSubmitting(false);
@@ -329,6 +338,41 @@ export default function VehicleDetailPage() {
   }
 
   const isLocked = vehicle.status === 'negotiation_locked';
+
+  if (submittedNegotiation) {
+    return (
+      <div className="mx-auto w-full max-w-[720px] py-8">
+        <div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-xs">
+          <div className="mx-auto inline-flex items-center gap-2 rounded-full bg-logo-purple px-4 py-1.5 text-sm font-black tracking-wide text-white">
+            {submittedNegotiation.code}
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold text-slate-900">
+            Proposta enviada para análise!
+          </h1>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+            Sua proposta foi registrada com o número{' '}
+            <strong className="text-logo-purple">{submittedNegotiation.code}</strong> e enviada
+            para a aba <strong>Propostas</strong> do painel administrativo. Nossa equipe acompanhará
+            a negociação e comunicará você e o anunciante.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href={`/negociacoes/${submittedNegotiation.id}`}
+              className="inline-flex items-center justify-center rounded-xl bg-logo-purple px-5 py-2.5 text-sm font-bold text-white transition hover:bg-logo-purple-light"
+            >
+              Acompanhar negociação ({submittedNegotiation.code})
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+            >
+              Voltar para a página inicial
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

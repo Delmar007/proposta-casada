@@ -25,9 +25,14 @@ import {
   ChevronRight,
   ArrowLeftRight,
   Banknote,
+  Send,
+  FileText,
+  Printer,
 } from 'lucide-react';
 import type {
   Negotiation,
+  NegotiationAdminStage,
+  NegotiationMessage,
   TradeInOffer,
   TradeInVehicle,
   VehicleRecord,
@@ -81,6 +86,7 @@ interface AdminProposalItem {
   offer: TradeInOffer | null;
   tradeInVehicle: TradeInVehicle | null;
   tradeInImages: string[];
+  messages?: NegotiationMessage[];
 }
 
 function MiniCarouselPhoto({
@@ -168,6 +174,78 @@ export default function AdminDashboardPage() {
   const [proposalFilter, setProposalFilter] = useState<'all' | 'trade_in_plus_cash' | 'cash_only'>(
     'all'
   );
+  const [openCommNegId, setOpenCommNegId] = useState<string | null>(null);
+  const [commTarget, setCommTarget] = useState<'both' | 'seller' | 'buyer'>('both');
+  const [commText, setCommText] = useState('');
+  const [sendingComm, setSendingComm] = useState(false);
+  const [commFeedback, setCommFeedback] = useState('');
+  const [busyProposalId, setBusyProposalId] = useState<string | null>(null);
+  const [contractProposal, setContractProposal] = useState<AdminProposalItem | null>(null);
+
+  const handleUpdateProposalStage = async (
+    negotiationId: string,
+    adminStage: NegotiationAdminStage
+  ) => {
+    setBusyProposalId(negotiationId);
+    try {
+      const res = await fetch('/api/admin/proposals', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ negotiationId, adminStage }),
+      });
+      if (res.ok) {
+        await loadAdminProposals();
+      }
+    } finally {
+      setBusyProposalId(null);
+    }
+  };
+
+  const handleDeleteProposal = async (negotiationId: string, code: string) => {
+    const ok = window.confirm(`Tem certeza que deseja excluir a proposta ${code}?`);
+    if (!ok) return;
+    setBusyProposalId(negotiationId);
+    try {
+      const res = await fetch('/api/admin/proposals', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ negotiationId }),
+      });
+      if (res.ok) {
+        if (openCommNegId === negotiationId) setOpenCommNegId(null);
+        await loadAdminProposals();
+      }
+    } finally {
+      setBusyProposalId(null);
+    }
+  };
+
+  const handleSendAdminMessage = async (negotiationId: string) => {
+    if (!commText.trim()) return;
+    setSendingComm(true);
+    setCommFeedback('');
+    try {
+      const res = await fetch('/api/admin/proposals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          negotiationId,
+          target: commTarget,
+          text: commText.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setCommFeedback(json.error ?? 'Erro ao enviar mensagem.');
+      } else {
+        setCommText('');
+        setCommFeedback('Mensagem enviada para a negociação.');
+        await loadAdminProposals();
+      }
+    } finally {
+      setSendingComm(false);
+    }
+  };
 
   const loadAdminProposals = async () => {
     setLoadingProposals(true);
@@ -904,10 +982,16 @@ export default function AdminDashboardPage() {
                     const tradeInValue =
                       negotiation.agreedTradeInValue ?? tradeInVehicle?.declaredValue ?? 0;
 
+                    const proposalMessages = item.messages ?? [];
+                    const isCommOpen = openCommNegId === negotiation.id;
+
                     return (
-                      <article
+                      <div
                         key={negotiation.id}
-                        className="grid w-full max-w-[1024px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:h-[150px] md:grid-cols-3"
+                        className="w-full max-w-[1024px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                      >
+                      <article
+                        className="grid w-full grid-cols-1 md:h-[150px] md:grid-cols-3"
                       >
                         {/* PARTE 1 — ESQUERDA: Anunciante + Carro Anunciado */}
                         <div className="flex h-full items-center gap-2.5 border-b border-slate-200 p-2.5 md:border-b-0 md:border-r">
@@ -971,61 +1055,119 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
 
-                        {/* PARTE 2 — MEIO: Resumo da Proposta */}
-                        <div className="flex h-full flex-col justify-between border-b border-slate-200 bg-slate-50/70 p-2.5 text-center md:border-b-0 md:border-r">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-700">
+                        {/* PARTE 2 — MEIO: Informações de Negociação */}
+                        <div className="flex h-full flex-col justify-between border-b border-slate-200 bg-slate-50/70 px-2.5 py-2 md:border-b-0 md:border-r">
+                          {/* Topo: NGC 0001 + Barra de Estágios (3 botões em 2 linhas) */}
+                          <div className="flex items-center gap-1.5">
+                            <span className="shrink-0 rounded-md bg-logo-purple px-1.5 py-1 text-[10px] font-black tracking-wide text-white">
                               {negotiation.code}
                             </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${statusBadge.cls}`}
-                            >
-                              {statusBadge.label}
-                            </span>
-                          </div>
-
-                          <div className="my-auto space-y-1">
-                            <div className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold text-logo-purple shadow-2xs ring-1 ring-slate-200">
-                              {isTradeIn ? (
-                                <>
-                                  <ArrowLeftRight className="h-3 w-3" />
-                                  Permuta + Volta
-                                </>
-                              ) : (
-                                <>
-                                  <Banknote className="h-3 w-3 text-emerald-600" />
-                                  Proposta no Dinheiro
-                                </>
-                              )}
+                            <div className="grid flex-1 grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { id: 'enviada_ao_cliente', label: 'Enviada ao\ncliente' },
+                                  { id: 'quer_ver_o_carro', label: 'Quer ver\no carro' },
+                                  { id: 'negocio_fechado', label: 'Negócio\nfechado' },
+                                ] as const
+                              ).map((st) => {
+                                const activeStage =
+                                  (negotiation.adminStage ?? 'enviada_ao_cliente') === st.id;
+                                return (
+                                  <button
+                                    key={st.id}
+                                    type="button"
+                                    disabled={busyProposalId === negotiation.id}
+                                    onClick={() =>
+                                      void handleUpdateProposalStage(negotiation.id, st.id)
+                                    }
+                                    className={`whitespace-pre-line rounded-md px-1 py-0.5 text-center text-[8.5px] font-extrabold leading-[1.05] transition ${
+                                      activeStage
+                                        ? st.id === 'negocio_fechado'
+                                          ? 'bg-emerald-600 text-white shadow-2xs'
+                                          : 'bg-logo-green text-logo-purple-950 shadow-2xs'
+                                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {st.label}
+                                  </button>
+                                );
+                              })}
                             </div>
-                            <p className="text-sm font-black text-slate-900">
-                              Total: {formatBRL(totalValue)}
-                            </p>
-                            {isTradeIn ? (
-                              <p className="text-[10px] font-semibold text-slate-600">
-                                Troca: <strong>{formatBRL(tradeInValue)}</strong> • Volta:{' '}
-                                <strong className="text-emerald-700">
-                                  {formatBRL(cashComplement)}
-                                </strong>
-                              </p>
-                            ) : (
-                              <p className="text-[10px] font-semibold text-emerald-700">
-                                Pagamento à vista: {formatBRL(cashComplement || totalValue)}
-                              </p>
-                            )}
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-1.5 text-[10px]">
-                            <span className="text-slate-500">
-                              {new Date(negotiation.createdAt).toLocaleDateString('pt-BR')}
+                          <div className="my-auto space-y-0.5 text-[11px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-600">
+                                Preço carro anúncio:
+                              </span>
+                              <span className="font-extrabold text-slate-900">
+                                {vehicle ? formatBRL(vehicle.fipePrice) : '—'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-600">
+                                Preço permuta:
+                              </span>
+                              <span className="font-extrabold text-logo-purple">
+                                {isTradeIn ? formatBRL(tradeInValue) : '—'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-0.5">
+                              <span className="font-bold text-emerald-800">
+                                Diferença em dinheiro:
+                              </span>
+                              <span className="font-black text-emerald-700">
+                                {formatBRL(isTradeIn ? cashComplement : cashComplement || totalValue)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Rodapé: Data + Horário, Comunicação, Excluir e Contrato */}
+                          <div className="flex items-center justify-between gap-1 border-t border-slate-200/80 pt-1 text-[9.5px]">
+                            <span className="shrink-0 font-semibold text-slate-600">
+                              {new Date(negotiation.createdAt).toLocaleDateString('pt-BR')}{' '}
+                              {new Date(negotiation.createdAt).toLocaleTimeString('pt-BR', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
                             </span>
-                            <Link
-                              href={`/negotiations/${negotiation.id}`}
-                              className="inline-flex items-center gap-1 font-extrabold text-logo-purple hover:underline"
-                            >
-                              Abrir negociação
-                              <ArrowRight className="h-3 w-3" />
-                            </Link>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenCommNegId(isCommOpen ? null : negotiation.id);
+                                  setCommFeedback('');
+                                }}
+                                title="Comunicação do site com as partes"
+                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-extrabold transition ${
+                                  isCommOpen
+                                    ? 'bg-logo-purple text-white'
+                                    : 'bg-logo-purple/10 text-logo-purple hover:bg-logo-purple/20'
+                                }`}
+                              >
+                                <MessageCircle className="h-2.5 w-2.5" />
+                                <span>{proposalMessages.length}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyProposalId === negotiation.id}
+                                onClick={() =>
+                                  void handleDeleteProposal(negotiation.id, negotiation.code)
+                                }
+                                className="inline-flex items-center gap-0.5 rounded bg-red-600 px-1.5 py-0.5 font-extrabold text-white transition hover:bg-red-700 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-2.5 w-2.5" />
+                                <span>Excluir</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setContractProposal(item)}
+                                className="inline-flex items-center gap-0.5 rounded bg-logo-purple px-1.5 py-0.5 font-extrabold text-white transition hover:bg-logo-purple-light"
+                              >
+                                <FileText className="h-2.5 w-2.5" />
+                                <span>Contrato</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
 
@@ -1108,6 +1250,96 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
                       </article>
+
+                      {/* Caixa de comunicação entre o site e as partes */}
+                      {isCommOpen && (
+                        <div className="border-t border-slate-200 bg-slate-50 p-3.5">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-xs font-extrabold text-logo-purple">
+                              Comunicação do Site — {negotiation.code}
+                            </h4>
+                            <div className="flex items-center gap-1.5 text-[11px]">
+                              <span className="font-semibold text-slate-600">Enviar para:</span>
+                              {(
+                                [
+                                  { id: 'both', label: 'Ambas as partes' },
+                                  { id: 'seller', label: 'Anunciante' },
+                                  { id: 'buyer', label: 'Proponente' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setCommTarget(opt.id)}
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                                    commTarget === opt.id
+                                      ? 'bg-logo-purple text-white'
+                                      : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="mb-2.5 max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2.5">
+                            {proposalMessages.length === 0 ? (
+                              <p className="text-center text-[11px] text-slate-400">
+                                Nenhuma mensagem registrada nesta negociação ainda.
+                              </p>
+                            ) : (
+                              proposalMessages.map((m) => (
+                                <div
+                                  key={m.id}
+                                  className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-extrabold text-logo-purple">
+                                      {m.senderAlias}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400">
+                                      {new Date(m.createdAt).toLocaleString('pt-BR')}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-slate-700">{m.messageText}</p>
+                                </div>
+                              ))
+                            )}
+                          </div>
+
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                              type="text"
+                              value={commText}
+                              onChange={(e) => setCommText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  void handleSendAdminMessage(negotiation.id);
+                                }
+                              }}
+                              placeholder={`Escreva uma mensagem do site sobre ${negotiation.code}...`}
+                              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-logo-purple focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={sendingComm || !commText.trim()}
+                              onClick={() => void handleSendAdminMessage(negotiation.id)}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-logo-purple px-4 py-2 text-xs font-extrabold text-white transition hover:bg-logo-purple-light disabled:opacity-50"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              {sendingComm ? 'Enviando...' : 'Enviar'}
+                            </button>
+                          </div>
+                          {commFeedback && (
+                            <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
+                              {commFeedback}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1478,6 +1710,134 @@ export default function AdminDashboardPage() {
             Espaço reservado para futuras ferramentas administrativas.
           </p>
         </section>
+      )}
+
+      {/* Modal de Contrato da Negociação */}
+      {contractProposal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setContractProposal(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <span className="rounded bg-logo-purple px-2 py-0.5 text-xs font-black text-white">
+                  {contractProposal.negotiation.code}
+                </span>
+                <h3 className="mt-1 text-base font-extrabold text-slate-900">
+                  Minuta de Contrato — Compra, Venda e Permuta
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-logo-purple px-3 py-1.5 text-xs font-bold text-white hover:bg-logo-purple-light"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Imprimir / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContractProposal(null)}
+                  className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Fechar contrato"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-700">
+              <p>
+                <strong>Data e horário da proposta:</strong>{' '}
+                {new Date(contractProposal.negotiation.createdAt).toLocaleDateString('pt-BR')} às{' '}
+                {new Date(contractProposal.negotiation.createdAt).toLocaleTimeString('pt-BR', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="font-extrabold text-logo-purple">ANUNCIANTE (VENDEDOR)</p>
+                  <p className="mt-1 font-bold text-slate-900">
+                    {contractProposal.seller?.fullName ?? 'Não informado'}
+                  </p>
+                  <p>WhatsApp: {contractProposal.seller?.whatsapp || contractProposal.seller?.phone || '—'}</p>
+                  <p>E-mail: {contractProposal.seller?.email || '—'}</p>
+                  <p className="mt-2 font-bold text-slate-900">Veículo Anunciado:</p>
+                  <p>
+                    {contractProposal.vehicle
+                      ? `${contractProposal.vehicle.brand} ${contractProposal.vehicle.model} ${contractProposal.vehicle.version} (${contractProposal.vehicle.manufactureYear}/${contractProposal.vehicle.modelYear}) — ${contractProposal.vehicle.mileage.toLocaleString('pt-BR')} km`
+                      : '—'}
+                  </p>
+                  <p className="font-bold text-slate-900">
+                    FIPE: {contractProposal.vehicle ? formatBRL(contractProposal.vehicle.fipePrice) : '—'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="font-extrabold text-emerald-700">PROPONENTE (COMPRADOR)</p>
+                  <p className="mt-1 font-bold text-slate-900">
+                    {contractProposal.buyer?.fullName ?? 'Não informado'}
+                  </p>
+                  <p>WhatsApp: {contractProposal.buyer?.whatsapp || contractProposal.buyer?.phone || '—'}</p>
+                  <p>E-mail: {contractProposal.buyer?.email || '—'}</p>
+                  <p className="mt-2 font-bold text-slate-900">Veículo na Permuta:</p>
+                  <p>
+                    {contractProposal.tradeInVehicle
+                      ? `${contractProposal.tradeInVehicle.brand} ${contractProposal.tradeInVehicle.model} ${contractProposal.tradeInVehicle.version} (${contractProposal.tradeInVehicle.manufactureYear}/${contractProposal.tradeInVehicle.modelYear}) — ${contractProposal.tradeInVehicle.mileage.toLocaleString('pt-BR')} km`
+                      : 'Sem veículo na troca (somente em dinheiro)'}
+                  </p>
+                  {contractProposal.tradeInVehicle && (
+                    <p className="font-bold text-emerald-800">
+                      Valor da Permuta: {formatBRL(contractProposal.tradeInVehicle.declaredValue)}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                <p className="font-extrabold text-emerald-900">CONDIÇÕES FINANCEIRAS DA PROPOSTA</p>
+                <p className="mt-1">
+                  <strong>Diferença / Complemento em dinheiro:</strong>{' '}
+                  {formatBRL(
+                    contractProposal.negotiation.agreedCashComplement ??
+                      contractProposal.offer?.cashComplement ??
+                      0
+                  )}
+                </p>
+                <p>
+                  <strong>Valor total da negociação:</strong>{' '}
+                  {formatBRL(
+                    contractProposal.negotiation.agreedTotalValue ??
+                      contractProposal.offer?.totalOfferValue ??
+                      0
+                  )}
+                </p>
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                As partes declaram que a vistoria presencial dos veículos e a conferência documental
+                deverão ser realizadas antes da transferência definitiva junto ao DETRAN e quitação
+                dos valores acordados.
+              </p>
+
+              <div className="mt-6 grid grid-cols-2 gap-6 pt-6 text-center text-[11px]">
+                <div className="border-t border-slate-400 pt-1.5 font-semibold">
+                  Assinatura do Anunciante
+                </div>
+                <div className="border-t border-slate-400 pt-1.5 font-semibold">
+                  Assinatura do Proponente
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal compartilhado de inspeção ampliada de foto */}

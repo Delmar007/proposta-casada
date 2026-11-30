@@ -531,11 +531,12 @@ export class MarketplaceStore {
 
   private nextAliases(): { code: string; buyerAlias: string; sellerAlias: string } {
     this.state.negotiationCounter += 1;
-    const seq = String(this.state.negotiationCounter).padStart(3, '0');
+    const seq4 = String(this.state.negotiationCounter).padStart(4, '0');
+    const seq3 = String(this.state.negotiationCounter).padStart(3, '0');
     return {
-      code: `NEG-${seq}`,
-      buyerAlias: `Negociador ${seq}`,
-      sellerAlias: `Proprietário ${seq}`,
+      code: `NGC ${seq4}`,
+      buyerAlias: `Negociador ${seq3}`,
+      sellerAlias: `Proprietário ${seq3}`,
     };
   }
 
@@ -1268,6 +1269,10 @@ export class MarketplaceStore {
               .map((i) => i.previewDataUrl)
           : [];
 
+        const messages = Object.values(this.state.messages)
+          .filter((m) => m.negotiationId === neg.id)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
         return {
           negotiation: neg,
           vehicle,
@@ -1292,8 +1297,118 @@ export class MarketplaceStore {
           offer,
           tradeInVehicle,
           tradeInImages,
+          messages,
         };
       });
+  }
+
+  public sendAdminSiteMessage(input: {
+    negotiationId: string;
+    target: 'both' | 'seller' | 'buyer';
+    text: string;
+  }): NegotiationMessage {
+    const neg = this.state.negotiations[input.negotiationId];
+    if (!neg) {
+      throw new Error('Proposta / negociação não encontrada.');
+    }
+    const cleanText = input.text.trim();
+    if (!cleanText) {
+      throw new Error('Digite uma mensagem antes de enviar.');
+    }
+
+    const targetLabel =
+      input.target === 'seller'
+        ? 'Para Anunciante'
+        : input.target === 'buyer'
+          ? 'Para Proponente'
+          : 'Para Ambas as Partes';
+
+    const now = new Date().toISOString();
+    const message: NegotiationMessage = {
+      id: uid('msg'),
+      negotiationId: neg.id,
+      senderId: 'admin-1',
+      senderAlias: `Equipe Proposta Casada (${targetLabel})`,
+      senderRole: 'seller',
+      messageType: 'message',
+      messageText: cleanText,
+      originalMessage: cleanText,
+      moderationStatus: 'aprovada',
+      moderatedBy: 'admin-1',
+      piiFlags: [],
+      escalatedToSenior: false,
+      createdAt: now,
+      approvedAt: now,
+    };
+
+    this.state.messages[message.id] = message;
+    neg.updatedAt = now;
+
+    const recipients: string[] = [];
+    if (input.target === 'both' || input.target === 'seller') {
+      recipients.push(neg.sellerId);
+    }
+    if (input.target === 'both' || input.target === 'buyer') {
+      recipients.push(neg.buyerId);
+    }
+
+    for (const userId of recipients) {
+      this.state.notifications.push({
+        id: uid('notif'),
+        userId,
+        negotiationId: neg.id,
+        eventType: 'message_approved',
+        title: `Mensagem da Equipe Proposta Casada (${neg.code})`,
+        body: cleanText.slice(0, 140),
+        read: false,
+        createdAt: now,
+      });
+    }
+
+    this.saveState();
+    return message;
+  }
+
+  public updateNegotiationAdminStage(
+    negotiationId: string,
+    adminStage: 'enviada_ao_cliente' | 'quer_ver_o_carro' | 'negocio_fechado'
+  ): Negotiation {
+    const neg = this.state.negotiations[negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada.');
+    neg.adminStage = adminStage;
+    neg.updatedAt = new Date().toISOString();
+    this.saveState();
+    return neg;
+  }
+
+  public deleteNegotiation(negotiationId: string): void {
+    const neg = this.state.negotiations[negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada.');
+    delete this.state.negotiations[negotiationId];
+
+    for (const [id, offer] of Object.entries(this.state.tradeInOffers)) {
+      if (offer.negotiationId === negotiationId) delete this.state.tradeInOffers[id];
+    }
+    const removedTivIds = new Set<string>();
+    for (const [id, tiv] of Object.entries(this.state.tradeInVehicles)) {
+      if (tiv.negotiationId === negotiationId) {
+        removedTivIds.add(id);
+        delete this.state.tradeInVehicles[id];
+      }
+    }
+    for (const [id, img] of Object.entries(this.state.tradeInImages)) {
+      if (removedTivIds.has(img.tradeInVehicleId)) delete this.state.tradeInImages[id];
+    }
+    for (const [id, msg] of Object.entries(this.state.messages)) {
+      if (msg.negotiationId === negotiationId) delete this.state.messages[id];
+    }
+    for (const [id, appt] of Object.entries(this.state.safeMeetingAppointments)) {
+      if (appt.negotiationId === negotiationId) delete this.state.safeMeetingAppointments[id];
+    }
+    this.state.notifications = this.state.notifications.filter(
+      (n) => n.negotiationId !== negotiationId
+    );
+    this.saveState();
   }
 
   public getAdminDashboard(adminId: string) {

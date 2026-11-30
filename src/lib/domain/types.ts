@@ -261,6 +261,11 @@ export interface NegotiationNotification {
   createdAt: string;
 }
 
+export type NegotiationAdminStage =
+  | 'enviada_ao_cliente'
+  | 'quer_ver_o_carro'
+  | 'negocio_fechado';
+
 export interface Negotiation {
   id: string;
   code: string;
@@ -271,6 +276,7 @@ export interface Negotiation {
   sellerAlias: string;
   modality: NegotiationModality;
   status: NegotiationStatus;
+  adminStage?: NegotiationAdminStage;
   agreedTotalValue?: number;
   agreedTradeInValue?: number;
   agreedCashComplement?: number;
