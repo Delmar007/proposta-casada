@@ -380,8 +380,11 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 grid-rows-3 gap-1 rounded-xl bg-[#f3f4f6] p-1.5">
-                {Array.from({ length: 6 }, (_, idx) => {
+              <p className="text-center text-[14px] font-black uppercase tracking-wide text-logo-purple">
+                FAÇA A SUA PROPOSTA
+              </p>
+              <div className="grid grid-cols-3 grid-rows-3 gap-1 rounded-xl bg-[#f3f4f6] p-1.5">
+                {Array.from({ length: 9 }, (_, idx) => {
                   const item = proposals[idx];
                   const isWinner = idx === 0 && Boolean(item);
                   return (
@@ -636,8 +639,11 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           </div>
         ) : (
           <>
-            <div className="grid flex-1 grid-cols-3 grid-rows-4 gap-1 rounded-2xl bg-[#f3f4f6] p-1.5">
-              {Array.from({ length: 12 }, (_, idx) => {
+            <p className="text-center text-[15px] font-black uppercase tracking-wide text-logo-purple">
+              FAÇA A SUA PROPOSTA
+            </p>
+            <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 rounded-2xl bg-[#f3f4f6] p-1.5">
+              {Array.from({ length: 9 }, (_, idx) => {
                 const item = proposals[idx];
                 const isWinner = idx === 0 && Boolean(item);
                 return (
