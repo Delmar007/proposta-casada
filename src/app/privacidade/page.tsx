@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 
 export const metadata = {
-  title: 'Política de Privacidade | Proposta Casada',
+  title: 'Política de Privacidade',
 };
 
 export default function PrivacidadePage() {
@@ -15,7 +15,7 @@ export default function PrivacidadePage() {
         <section>
           <h2 className="font-bold text-slate-900">1. Coleta de Informações</h2>
           <p className="mt-1">
-            A plataforma <strong>Proposta Casada</strong> coleta apenas os dados necessários para
+            A plataforma <strong>PropostaCasada</strong> coleta apenas os dados necessários para
             autenticação e funcionamento do marketplace (como nome, e-mail e foto de perfil
             fornecidos via login social com Google ou Facebook, além das informações dos anúncios e
             propostas cadastradas por você).
@@ -35,7 +35,7 @@ export default function PrivacidadePage() {
           <h2 className="font-bold text-slate-900">3. Compartilhamento</h2>
           <p className="mt-1">
             Não vendemos nem compartilhamos seus dados pessoais com terceiros para fins comerciais
-            não relacionados à operação e segurança das negociações na Proposta Casada.
+            não relacionados à operação e segurança das negociações na PropostaCasada.
           </p>
         </section>
 

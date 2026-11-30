@@ -356,11 +356,11 @@ export function Navbar() {
             setOpenDealMenu(null);
           }}
           className="flex w-full shrink-0 items-center justify-center sm:w-[280px] sm:justify-start"
-          title="Proposta Casada — Ver últimos anúncios publicados"
+          title="PropostaCasada — Ver últimos anúncios publicados"
         >
           <img
             src="/logo-proposta-casada.png"
-            alt="Proposta Casada — Negociação Protegida"
+            alt="PropostaCasada — Negociação Protegida"
             className="h-[58px] w-auto max-w-[280px] object-contain"
           />
         </Link>

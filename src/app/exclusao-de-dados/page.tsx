@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const metadata = {
-  title: 'Exclusão de Dados do Usuário | Proposta Casada',
+  title: 'Exclusão de Dados do Usuário',
 };
 
 export default function ExclusaoDeDadosPage() {
@@ -14,7 +14,7 @@ export default function ExclusaoDeDadosPage() {
 
       <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-700">
         <p>
-          Na <strong>Proposta Casada</strong>, você tem total controle sobre os seus dados pessoais
+          Na <strong>PropostaCasada</strong>, você tem total controle sobre os seus dados pessoais
           vinculados ao login via Facebook ou Google.
         </p>
 
@@ -24,12 +24,12 @@ export default function ExclusaoDeDadosPage() {
             <li>
               <strong>Pelo Facebook:</strong> Acesse as <em>Configurações e Privacidade</em> da sua
               conta do Facebook → <em>Configurações</em> → <em>Apps e sites</em> → selecione{' '}
-              <strong>Proposta Casada</strong> e clique em <strong>Remover</strong>.
+              <strong>PropostaCasada</strong> e clique em <strong>Remover</strong>.
             </li>
             <li>
               <strong>Solicitação direta na plataforma:</strong> Envie um e-mail para o contato
               administrativo informado nas configurações do aplicativo com o assunto{' '}
-              <strong>&ldquo;Exclusão de Dados - Proposta Casada&rdquo;</strong> informando o e-mail
+              <strong>&ldquo;Exclusão de Dados - PropostaCasada&rdquo;</strong> informando o e-mail
               da sua conta. Seus dados cadastrais e histórico serão removidos em até 7 dias úteis.
             </li>
           </ol>

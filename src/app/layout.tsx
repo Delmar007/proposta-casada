@@ -4,9 +4,38 @@ import { ActiveUserProvider } from '@/components/ActiveUserProvider';
 import { Navbar } from '@/components/Navbar';
 
 export const metadata: Metadata = {
-  title: 'Proposta Casada | Negociação Protegida, Venda e Permuta de Veículos e Imóveis',
+  metadataBase: new URL('https://www.propostacasada.com.br'),
+  applicationName: 'PropostaCasada',
+  title: {
+    default: 'PropostaCasada',
+    template: '%s | PropostaCasada',
+  },
   description:
-    'Proposta Casada — Marketplace com propostas em dinheiro, permuta de veículos e imóveis, chat intermediado por moderação e encontro seguro.',
+    'PropostaCasada — Negociação protegida, venda e permuta de veículos e imóveis com propostas em dinheiro, troca com volta, moderação e encontro seguro.',
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    url: 'https://www.propostacasada.com.br',
+    siteName: 'PropostaCasada',
+    title: 'PropostaCasada — Venda e Permuta de Veículos e Imóveis',
+    description:
+      'Negocie veículos e imóveis com segurança na PropostaCasada: propostas em dinheiro, permuta com volta, moderação e encontro seguro.',
+    images: [
+      {
+        url: '/logo-proposta-casada.png',
+        width: 1200,
+        height: 630,
+        alt: 'PropostaCasada',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'PropostaCasada — Venda e Permuta de Veículos e Imóveis',
+    description:
+      'Negocie veículos e imóveis com segurança na PropostaCasada: propostas em dinheiro, permuta com volta e encontro seguro.',
+    images: ['/logo-proposta-casada.png'],
+  },
 };
 
 export default function RootLayout({

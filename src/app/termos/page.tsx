@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const metadata = {
-  title: 'Termos de Serviço | Proposta Casada',
+  title: 'Termos de Serviço',
 };
 
 export default function TermosPage() {
@@ -14,7 +14,7 @@ export default function TermosPage() {
         <section>
           <h2 className="font-bold text-slate-900">1. Aceitação dos Termos</h2>
           <p className="mt-1">
-            Ao acessar ou utilizar a plataforma <strong>Proposta Casada</strong>, você concorda com
+            Ao acessar ou utilizar a plataforma <strong>PropostaCasada</strong>, você concorda com
             estes Termos de Serviço e com a nossa Política de Privacidade.
           </p>
         </section>
@@ -31,7 +31,7 @@ export default function TermosPage() {
         <section>
           <h2 className="font-bold text-slate-900">3. Negociação Protegida</h2>
           <p className="mt-1">
-            A Proposta Casada oferece ferramentas de registro de propostas, chat intermediado e
+            A PropostaCasada oferece ferramentas de registro de propostas, chat intermediado e
             agendamento de encontros seguros para auxiliar compradores e vendedores na condução de
             seus negócios.
           </p>
