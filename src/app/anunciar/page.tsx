@@ -1189,7 +1189,7 @@ export default function AnunciarPage() {
                 </div>
                 <div>
                   <label className="mb-1.5 block text-[15px] font-semibold text-slate-800">
-                    Kilometragem / Horas
+                    KM / Horas
                   </label>
                   <input
                     type="number"
