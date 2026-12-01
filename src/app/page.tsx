@@ -2,10 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Heart, Sparkles, Lock, Repeat, Filter, X } from 'lucide-react';
+import { ShieldCheck, Heart, Sparkles, Lock, Repeat, Filter, X, Plus } from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { useActiveUser } from '@/components/ActiveUserProvider';
 import { VehicleFeedBox } from '@/components/VehicleFeedBox';
+import { BrandLogo } from '@/components/BrandLogo';
 import {
   BANNERS_UPDATED_EVENT,
   BannerItem,
@@ -19,6 +20,8 @@ export default function MarketplaceHomePage() {
   const [bannerIndex, setBannerIndex] = useState(0);
 
   // Filtros laterais (coluna 1 de 4)
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [showBrandPicker, setShowBrandPicker] = useState(false);
   const [minFipe, setMinFipe] = useState('');
   const [maxFipe, setMaxFipe] = useState('');
   const [minYear, setMinYear] = useState('');
@@ -141,6 +144,12 @@ export default function MarketplaceHomePage() {
         }
       }
 
+      if (
+        selectedBrands.length > 0 &&
+        !selectedBrands.some((b) => normalizeText(b) === normalizeText(v.brand))
+      ) {
+        return false;
+      }
       if (minFipe && v.fipePrice < Number(minFipe)) return false;
       if (maxFipe && v.fipePrice > Number(maxFipe)) return false;
       if (minYear && v.manufactureYear < Number(minYear)) return false;
@@ -185,6 +194,7 @@ export default function MarketplaceHomePage() {
     activeDealType,
     activeUf,
     activeCity,
+    selectedBrands,
     minFipe,
     maxFipe,
     minYear,
@@ -194,11 +204,56 @@ export default function MarketplaceHomePage() {
     transmissionFilter,
   ]);
 
+  // Agrupa marcas e modelos disponíveis no feed + marcas populares para o seletor com logo
+  const brandModelsMap = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const v of vehicles) {
+      if (v.listingType === 'property' || !v.brand) continue;
+      if (!map.has(v.brand)) map.set(v.brand, new Set());
+      if (v.model) map.get(v.brand)!.add(v.model);
+    }
+    const popular = [
+      'Toyota',
+      'Honda',
+      'Volkswagen',
+      'Chevrolet',
+      'Fiat',
+      'Jeep',
+      'Hyundai',
+      'Ford',
+      'BMW',
+      'Mercedes-Benz',
+      'Audi',
+      'BYD',
+    ];
+    for (const b of popular) {
+      if (!map.has(b)) map.set(b, new Set());
+    }
+    return map;
+  }, [vehicles]);
+
+  const availableBrands = useMemo(() => Array.from(brandModelsMap.keys()), [brandModelsMap]);
+
+  const toggleBrandFilter = (brand: string) => {
+    setSelectedBrands((prev) =>
+      prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]
+    );
+  };
+
   const hasSidebarFilter = Boolean(
-    minFipe || maxFipe || minYear || maxYear || maxKm || fuelFilter || transmissionFilter
+    selectedBrands.length > 0 ||
+      minFipe ||
+      maxFipe ||
+      minYear ||
+      maxYear ||
+      maxKm ||
+      fuelFilter ||
+      transmissionFilter
   );
 
   const clearSidebarFilters = () => {
+    setSelectedBrands([]);
+    setShowBrandPicker(false);
     setMinFipe('');
     setMaxFipe('');
     setMinYear('');
@@ -406,9 +461,117 @@ export default function MarketplaceHomePage() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4 md:items-start">
-          {/* COLUNA 1 (ESQUERDA): Caixa de Filtros */}
-          <aside className="md:col-span-1">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm md:sticky md:top-[76px]">
+          {/* COLUNA 1 (ESQUERDA): Caixa de Marcas com Logo + Caixa de Filtros */}
+          <aside className="space-y-3 md:col-span-1">
+            <div className="space-y-3 md:sticky md:top-[76px]">
+              {/* Caixa Separador por Marcas com Logo (estilo Make and model) */}
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-slate-900">Marca e modelo</span>
+                  {selectedBrands.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBrands([])}
+                      className="text-xs font-bold text-logo-purple transition hover:underline"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                {/* Marcas selecionadas (ou sugestões iniciais) */}
+                {selectedBrands.length > 0 ? (
+                  <div className="mb-2.5 space-y-2">
+                    {selectedBrands.map((brand) => {
+                      const models = Array.from(brandModelsMap.get(brand) ?? []);
+                      return (
+                        <div
+                          key={brand}
+                          className="flex items-center gap-2.5 rounded-2xl border border-slate-800/85 bg-white px-2.5 py-2 shadow-2xs"
+                        >
+                          <BrandLogo brand={brand} size={28} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
+                              {brand}
+                            </p>
+                            <p className="truncate text-[10.5px] text-slate-500">
+                              {models.length > 0 ? models.join(', ') : 'Todos os modelos'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleBrandFilter(brand)}
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white transition hover:bg-red-600"
+                            title={`Remover ${brand}`}
+                            aria-label={`Remover ${brand}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="mb-2.5 space-y-1.5">
+                    {availableBrands.slice(0, 3).map((brand) => {
+                      const models = Array.from(brandModelsMap.get(brand) ?? []);
+                      return (
+                        <button
+                          key={brand}
+                          type="button"
+                          onClick={() => toggleBrandFilter(brand)}
+                          className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-2.5 py-2 text-left transition hover:border-logo-purple/60 hover:bg-slate-50/70"
+                        >
+                          <BrandLogo brand={brand} size={28} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
+                              {brand}
+                            </p>
+                            <p className="truncate text-[10.5px] text-slate-500">
+                              {models.length > 0 ? models.join(', ') : 'Ver anúncios'}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowBrandPicker((v) => !v)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-logo-purple py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-logo-purple-light"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{showBrandPicker ? 'Fechar marcas' : 'Adicionar marca'}</span>
+                </button>
+
+                {showBrandPicker && (
+                  <div className="mt-2.5 max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                    {availableBrands.map((brand) => {
+                      const isSel = selectedBrands.includes(brand);
+                      return (
+                        <button
+                          key={brand}
+                          type="button"
+                          onClick={() => toggleBrandFilter(brand)}
+                          className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs font-bold transition ${
+                            isSel
+                              ? 'bg-logo-purple text-white'
+                              : 'bg-white text-slate-800 hover:bg-uva-50 hover:text-logo-purple'
+                          }`}
+                        >
+                          <BrandLogo brand={brand} size={22} />
+                          <span className="truncate">{brand}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Caixa de Filtros Técnicos */}
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen((v) => !v)}
@@ -534,6 +697,7 @@ export default function MarketplaceHomePage() {
                     Limpar filtros
                   </button>
                 )}
+              </div>
               </div>
             </div>
           </aside>
