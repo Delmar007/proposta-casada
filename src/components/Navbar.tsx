@@ -755,7 +755,11 @@ export function Navbar() {
                       className="h-6 w-11"
                     />
                     <span
-                      className={`mt-0.5 whitespace-nowrap text-[10px] leading-tight ${
+                      className={`mt-0.5 text-center text-[10px] leading-[1.1] ${
+                        activeCategory === 'Residências'
+                          ? 'max-w-[68px] whitespace-normal line-clamp-2'
+                          : 'whitespace-nowrap'
+                      } ${
                         isSubSelected
                           ? 'font-extrabold text-logo-purple'
                           : 'font-semibold text-slate-700'
