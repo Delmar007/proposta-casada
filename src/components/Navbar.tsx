@@ -731,7 +731,7 @@ export function Navbar() {
           </div>
 
           {/* Caixinhas visuais de subcategorias (com desenho do veículo/imóvel + nome) */}
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {activeCategory && CATEGORY_SUBCATEGORIES[activeCategory] ? (
               CATEGORY_SUBCATEGORIES[activeCategory].map((sub) => {
                 const isSubSelected = activeSubcategory === sub;
@@ -743,7 +743,7 @@ export function Navbar() {
                       setActiveSubcategory(isSubSelected ? null : sub);
                       if (pathname !== '/') router.push('/');
                     }}
-                    className={`flex shrink-0 flex-col items-center justify-center rounded-2xl bg-white px-3 py-1.5 transition ${
+                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-2 py-1 transition ${
                       isSubSelected
                         ? 'border-2 border-logo-purple shadow-xs'
                         : 'border border-slate-200/90 hover:border-logo-purple/50 hover:shadow-2xs'
@@ -752,10 +752,10 @@ export function Navbar() {
                     <SubcategoryIllustration
                       category={activeCategory}
                       subcategory={sub}
-                      className="h-8 w-14"
+                      className="h-7 w-12"
                     />
                     <span
-                      className={`mt-0.5 whitespace-nowrap text-[11px] leading-tight ${
+                      className={`mt-0.5 whitespace-nowrap text-[10.5px] leading-tight ${
                         isSubSelected
                           ? 'font-extrabold text-logo-purple'
                           : 'font-semibold text-slate-700'

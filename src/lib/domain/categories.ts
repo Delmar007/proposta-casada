@@ -3,7 +3,7 @@ export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
     'Sedã',
     'Hatch',
     'SUV',
-    'Picape / Camionete',
+    'Camionete',
     'Conversível',
     'Jipe',
     'Perua / Wagon',
