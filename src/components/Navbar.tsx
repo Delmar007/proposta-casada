@@ -653,7 +653,7 @@ export function Navbar() {
         aria-label="Categorias de produtos"
         className="sticky top-0 z-40 border-b border-slate-200 bg-[#f5f6f8] shadow-2xs"
       >
-        <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-3 px-3 py-2 sm:px-0">
+        <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-2 px-3 py-1.5 sm:px-0">
           {/* Caixa à esquerda: "Categorias" (fixa o nome da categoria escolhida) + menu vertical */}
           <div className="relative shrink-0">
             <button
@@ -661,18 +661,18 @@ export function Navbar() {
               onClick={() =>
                 setOpenCategoryMenu((prev) => (prev === '__categories__' ? null : '__categories__'))
               }
-              className={`inline-flex h-11 items-center gap-2 rounded-2xl border px-4 text-sm font-extrabold shadow-2xs transition ${
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold shadow-2xs transition ${
                 activeCategory || openCategoryMenu === '__categories__'
                   ? 'border-logo-purple bg-white text-logo-purple'
                   : 'border-slate-300 bg-white text-slate-800 hover:border-logo-purple hover:text-logo-purple'
               }`}
               aria-expanded={openCategoryMenu === '__categories__'}
             >
-              <span className="max-w-[160px] truncate">
+              <span className="max-w-[120px] truncate">
                 {activeCategory ?? 'Categorias'}
               </span>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 transition-transform ${
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
                   openCategoryMenu === '__categories__' ? 'rotate-180' : ''
                 }`}
               />
@@ -731,7 +731,7 @@ export function Navbar() {
           </div>
 
           {/* Caixinhas visuais de subcategorias (com desenho do veículo/imóvel + nome) */}
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {activeCategory && CATEGORY_SUBCATEGORIES[activeCategory] ? (
               CATEGORY_SUBCATEGORIES[activeCategory].map((sub) => {
                 const isSubSelected = activeSubcategory === sub;
@@ -743,7 +743,7 @@ export function Navbar() {
                       setActiveSubcategory(isSubSelected ? null : sub);
                       if (pathname !== '/') router.push('/');
                     }}
-                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-2 py-1 transition ${
+                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-1.5 py-1 transition ${
                       isSubSelected
                         ? 'border-2 border-logo-purple shadow-xs'
                         : 'border border-slate-200/90 hover:border-logo-purple/50 hover:shadow-2xs'
@@ -752,10 +752,10 @@ export function Navbar() {
                     <SubcategoryIllustration
                       category={activeCategory}
                       subcategory={sub}
-                      className="h-7 w-12"
+                      className="h-6 w-11"
                     />
                     <span
-                      className={`mt-0.5 whitespace-nowrap text-[10.5px] leading-tight ${
+                      className={`mt-0.5 whitespace-nowrap text-[10px] leading-tight ${
                         isSubSelected
                           ? 'font-extrabold text-logo-purple'
                           : 'font-semibold text-slate-700'
@@ -776,7 +776,7 @@ export function Navbar() {
               toggleFeedViewMode();
               if (pathname !== '/') router.push('/');
             }}
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
               feedViewMode === 'vertical'
                 ? 'border-logo-purple bg-logo-purple text-white'
                 : 'border-slate-300 bg-white text-logo-purple hover:border-logo-purple hover:bg-uva-50'
