@@ -731,7 +731,13 @@ export function Navbar() {
           </div>
 
           {/* Caixinhas visuais de subcategorias (com desenho do veículo/imóvel + nome) */}
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div
+            className={`min-w-0 flex-1 py-0.5 ${
+              activeCategory === 'Carros'
+                ? 'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-11 md:gap-1.5 md:overflow-visible'
+                : 'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+            }`}
+          >
             {activeCategory && CATEGORY_SUBCATEGORIES[activeCategory] ? (
               CATEGORY_SUBCATEGORIES[activeCategory].map((sub) => {
                 const isSubSelected = activeSubcategory === sub;
@@ -743,7 +749,9 @@ export function Navbar() {
                       setActiveSubcategory(isSubSelected ? null : sub);
                       if (pathname !== '/') router.push('/');
                     }}
-                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-1.5 py-1 transition ${
+                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-2 py-1.5 transition ${
+                      activeCategory === 'Carros' ? 'md:w-full md:px-1' : ''
+                    } ${
                       isSubSelected
                         ? 'border-2 border-logo-purple shadow-xs'
                         : 'border border-slate-200/90 hover:border-logo-purple/50 hover:shadow-2xs'
@@ -752,13 +760,15 @@ export function Navbar() {
                     <SubcategoryIllustration
                       category={activeCategory}
                       subcategory={sub}
-                      className="h-6 w-11"
+                      className="h-7 w-12"
                     />
                     <span
                       className={`mt-0.5 text-center text-[10px] leading-[1.1] ${
                         activeCategory === 'Residências'
                           ? 'max-w-[68px] whitespace-normal line-clamp-2'
-                          : 'whitespace-nowrap'
+                          : activeCategory === 'Carros'
+                            ? 'w-full truncate whitespace-nowrap md:text-[9.5px]'
+                            : 'whitespace-nowrap'
                       } ${
                         isSubSelected
                           ? 'font-extrabold text-logo-purple'
