@@ -273,14 +273,11 @@ export default function MarketplaceHomePage() {
     transmissionFilter,
   ]);
 
-  // Agrupa marcas e modelos disponíveis no feed + marcas populares para o seletor com logo
-  const brandModelsMap = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    for (const v of vehicles) {
-      if (v.listingType === 'property' || !v.brand) continue;
-      if (!map.has(v.brand)) map.set(v.brand, new Set());
-      if (v.model) map.get(v.brand)!.add(v.model);
-    }
+  // Conta quantos veículos de cada marca estão disponíveis no site + todas as marcas principais
+  const { brandCountMap, availableBrands } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const canonicalByNorm = new Map<string, string>();
+
     const popular = [
       'Toyota',
       'Honda',
@@ -290,18 +287,56 @@ export default function MarketplaceHomePage() {
       'Jeep',
       'Hyundai',
       'Ford',
+      'Renault',
+      'Nissan',
+      'Mitsubishi',
+      'Peugeot',
+      'Citroën',
+      'Kia',
       'BMW',
       'Mercedes-Benz',
       'Audi',
+      'Volvo',
       'BYD',
+      'GWM',
+      'CAOA Chery',
+      'Ram',
+      'Land Rover',
+      'Porsche',
+      'Yamaha',
+      'Suzuki',
+      'Kawasaki',
+      'Scania',
+      'Iveco',
+      'DAF',
     ];
-    for (const b of popular) {
-      if (!map.has(b)) map.set(b, new Set());
-    }
-    return map;
-  }, [vehicles]);
 
-  const availableBrands = useMemo(() => Array.from(brandModelsMap.keys()), [brandModelsMap]);
+    for (const b of popular) {
+      const key = normalizeText(b);
+      canonicalByNorm.set(key, b);
+      counts.set(b, 0);
+    }
+
+    for (const v of vehicles) {
+      const itemCat = v.category || (v.listingType === 'property' ? 'Residências' : 'Carros');
+      const isProp =
+        v.listingType === 'property' || ['Residências', 'Comerciais', 'Rurais'].includes(itemCat);
+      if (isProp || !v.brand) continue;
+
+      const key = normalizeText(v.brand);
+      const display = canonicalByNorm.get(key) ?? v.brand.trim();
+      canonicalByNorm.set(key, display);
+      counts.set(display, (counts.get(display) ?? 0) + 1);
+    }
+
+    const sorted = Array.from(counts.keys()).sort((a, b) => {
+      const diff = (counts.get(b) ?? 0) - (counts.get(a) ?? 0);
+      if (diff !== 0) return diff;
+      return a.localeCompare(b, 'pt-BR');
+    });
+
+    return { brandCountMap: counts, availableBrands: sorted };
+  }, [vehicles]);
 
   const toggleBrandFilter = (brand: string) => {
     setSelectedBrands((prev) =>
@@ -603,7 +638,7 @@ export default function MarketplaceHomePage() {
                     aria-expanded={brandMenuOpen}
                   >
                     <span className="text-sm font-extrabold text-slate-900">
-                      Marca e modelo
+                      Marca
                       {selectedBrands.length > 0 ? ` (${selectedBrands.length})` : ''}
                     </span>
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 text-logo-purple transition hover:bg-uva-50">
@@ -633,7 +668,7 @@ export default function MarketplaceHomePage() {
                     ...availableBrands.filter((b) => !selectedBrands.includes(b)),
                   ].map((brand) => {
                     const isSel = selectedBrands.includes(brand);
-                    const models = Array.from(brandModelsMap.get(brand) ?? []);
+                    const count = brandCountMap.get(brand) ?? 0;
                     return (
                       <div
                         key={brand}
@@ -648,7 +683,7 @@ export default function MarketplaceHomePage() {
                         }}
                         className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border bg-white px-2.5 py-2 transition ${
                           isSel
-                            ? 'border-slate-800/85 shadow-2xs'
+                            ? 'border-logo-purple bg-uva-50/40 shadow-2xs'
                             : 'border-slate-200 hover:border-logo-purple/60 hover:bg-slate-50/70'
                         }`}
                       >
@@ -657,11 +692,15 @@ export default function MarketplaceHomePage() {
                           <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
                             {brand}
                           </p>
-                          <p className="truncate text-[10.5px] text-slate-500">
-                            {models.length > 0 ? models.join(', ') : 'Todos os modelos'}
+                          <p
+                            className={`truncate text-[10.5px] font-semibold ${
+                              count > 0 ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          >
+                            {count} {count === 1 ? 'veículo disponível' : 'veículos disponíveis'}
                           </p>
                         </div>
-                        {isSel && (
+                        {isSel ? (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -674,6 +713,16 @@ export default function MarketplaceHomePage() {
                           >
                             <X className="h-3 w-3" />
                           </button>
+                        ) : (
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              count > 0
+                                ? 'bg-logo-green/30 text-logo-purple-950'
+                                : 'bg-slate-100 text-slate-400'
+                            }`}
+                          >
+                            {count}
+                          </span>
                         )}
                       </div>
                     );
