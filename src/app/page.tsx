@@ -345,8 +345,7 @@ export default function MarketplaceHomePage() {
   };
 
   const hasSidebarFilter = Boolean(
-    sidebarMode === 'property' ||
-      selectedBrands.length > 0 ||
+    selectedBrands.length > 0 ||
       vehicleDealFilter ||
       propertyCategoryFilter ||
       propertyDealFilter ||

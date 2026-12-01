@@ -20,6 +20,10 @@ import {
   Cog,
   Compass,
   Flame,
+  ShieldCheck,
+  UserCheck,
+  Wrench,
+  BadgeCheck,
 } from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { BrandLogo } from './BrandLogo';
@@ -84,6 +88,41 @@ function formatDealTypesLabel(dealTypes?: PublicVehicle['dealTypes']): string {
     return 'Dinheiro ou Permuta';
   }
   return dealTypes.map((d) => DEAL_TYPE_LABELS[d] ?? d).join(' • ');
+}
+
+function renderHighlightFlags(highlights?: string[]) {
+  if (!highlights || highlights.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {highlights.map((badge) => {
+        const icon =
+          badge === 'Garantia de fábrica' ? (
+            <ShieldCheck className="h-3.5 w-3.5" />
+          ) : badge === 'Único dono' ? (
+            <UserCheck className="h-3.5 w-3.5" />
+          ) : badge === 'Revisado na concessionária' ? (
+            <Wrench className="h-3.5 w-3.5" />
+          ) : badge === 'Nunca bateu' ? (
+            <BadgeCheck className="h-3.5 w-3.5" />
+          ) : (
+            <Gauge className="h-3.5 w-3.5" />
+          );
+        return (
+          <div
+            key={badge}
+            title={badge}
+            aria-label={badge}
+            className="group relative inline-flex h-6 w-6 cursor-default items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs transition hover:bg-emerald-700"
+          >
+            {icon}
+            <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10px] font-bold text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100">
+              {badge}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeedBoxProps) {
@@ -362,6 +401,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           ))}
         </div>
 
+        {/* BANDEIRINHAS VERDES (apenas ícone branco; nome aparece ao passar o cursor) */}
+        {renderHighlightFlags(vehicle.highlights)}
+
         {/* LOCALIZAÇÃO + ACEITO */}
         <div className="space-y-1 px-0.5">
           <div className="flex items-center gap-1 text-[11.5px] font-bold text-logo-purple">
@@ -582,6 +624,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
             </div>
           ))}
         </div>
+
+        {/* Bandeirinhas verdes (apenas ícone branco; nome aparece ao passar o cursor) */}
+        {renderHighlightFlags(vehicle.highlights)}
 
         {/* Localização + Aceito */}
         <div className="space-y-0.5">

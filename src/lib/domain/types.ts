@@ -25,11 +25,20 @@ export type DealTypeOption =
   | 'imovel_mesmo_preco'
   | 'carro_mais_dinheiro';
 
+export const VEHICLE_HIGHLIGHT_BADGES = [
+  'Garantia de fábrica',
+  'Único dono',
+  'Revisado na concessionária',
+  'Nunca bateu',
+  'Baixo KM',
+] as const;
+
 export interface PublicVehicle {
   id: string;
   listingType?: 'vehicle' | 'property';
   category?: string;
   subcategory?: string;
+  highlights?: string[];
   dealTypes?: DealTypeOption[];
   desiredTradeIn?: string;
   brand: string;

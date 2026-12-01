@@ -3,8 +3,21 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, PlusCircle, Car, Building2, ShieldCheck, Check, Sparkles, Clock } from 'lucide-react';
-import { DealTypeOption } from '@/lib/domain/types';
+import {
+  ArrowLeft,
+  PlusCircle,
+  Car,
+  Building2,
+  ShieldCheck,
+  Check,
+  Sparkles,
+  Clock,
+  UserCheck,
+  Wrench,
+  BadgeCheck,
+  Gauge,
+} from 'lucide-react';
+import { DealTypeOption, VEHICLE_HIGHLIGHT_BADGES } from '@/lib/domain/types';
 import type { FipeBrandOption, FipeModelOption, FipeYearOption } from '@/lib/fipe/fipe-service';
 import { useActiveUser } from '@/components/ActiveUserProvider';
 import { AuthGate } from '@/components/AuthGate';
@@ -150,6 +163,13 @@ export default function AnunciarPage() {
   const [minConfidentialPrice, setMinConfidentialPrice] = useState('');
   const [description, setDescription] = useState('');
   const [selectedAccessories, setSelectedAccessories] = useState<string[]>([]);
+  const [selectedHighlights, setSelectedHighlights] = useState<string[]>([]);
+
+  const toggleHighlight = (badge: string) => {
+    setSelectedHighlights((prev) =>
+      prev.includes(badge) ? prev.filter((b) => b !== badge) : [...prev, badge]
+    );
+  };
 
   const toggleAccessory = (item: string) => {
     setSelectedAccessories((prev) =>
@@ -539,6 +559,7 @@ export default function AnunciarPage() {
             listingType: 'vehicle',
             category,
             subcategory: selectedSubcategory || undefined,
+            highlights: selectedHighlights.length > 0 ? selectedHighlights : undefined,
             dealTypes,
             desiredTradeIn:
               showDesiredTradeInBox && desiredTradeInSummary
@@ -1440,6 +1461,51 @@ export default function AnunciarPage() {
               />
             </div>
           ) : (
+            <div className="space-y-4">
+              {/* Selos / Bandeirinhas de Destaque do Veículo */}
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[15px] font-bold text-slate-800">
+                    Selos do Veículo ({selectedHighlights.length}/5 marcados)
+                  </span>
+                  <span className="text-xs font-medium text-emerald-800">
+                    Aparecem como ícones verdes no card do anúncio
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {VEHICLE_HIGHLIGHT_BADGES.map((badge) => {
+                    const checked = selectedHighlights.includes(badge);
+                    const icon =
+                      badge === 'Garantia de fábrica' ? (
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                      ) : badge === 'Único dono' ? (
+                        <UserCheck className="h-4 w-4 shrink-0" />
+                      ) : badge === 'Revisado na concessionária' ? (
+                        <Wrench className="h-4 w-4 shrink-0" />
+                      ) : badge === 'Nunca bateu' ? (
+                        <BadgeCheck className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <Gauge className="h-4 w-4 shrink-0" />
+                      );
+                    return (
+                      <button
+                        key={badge}
+                        type="button"
+                        onClick={() => toggleHighlight(badge)}
+                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2.5 py-3 text-center text-xs font-extrabold transition ${
+                          checked
+                            ? 'border-emerald-700 bg-emerald-600 text-white shadow-xs'
+                            : 'border-emerald-200 bg-white text-emerald-900 hover:border-emerald-500 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {icon}
+                        <span className="leading-tight">{badge}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
             <div className="space-y-3 rounded-2xl border border-logo-purple/25 bg-logo-purple/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[15px] font-bold text-slate-800">
@@ -1478,6 +1544,7 @@ export default function AnunciarPage() {
                   );
                 })}
               </div>
+            </div>
             </div>
           )}
 

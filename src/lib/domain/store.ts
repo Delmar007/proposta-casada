@@ -146,6 +146,7 @@ function createSeedState(): MarketplaceState {
     'veh-2': {
       id: 'veh-2',
       sellerId: 'seller-1',
+      highlights: ['Único dono', 'Revisado na concessionária', 'Nunca bateu'],
       brand: 'Honda',
       model: 'Civic',
       version: 'Touring',
@@ -181,6 +182,7 @@ function createSeedState(): MarketplaceState {
     'veh-3': {
       id: 'veh-3',
       sellerId: 'seller-1',
+      highlights: ['Garantia de fábrica', 'Único dono', 'Baixo KM'],
       brand: 'Volkswagen',
       model: 'T-Cross',
       version: 'Highline',
@@ -338,6 +340,7 @@ export class MarketplaceStore {
       listingType: v.listingType,
       category: v.category,
       subcategory: v.subcategory,
+      highlights: v.highlights,
       dealTypes: v.dealTypes,
       desiredTradeIn: v.desiredTradeIn,
       brand: v.brand,
@@ -427,6 +430,7 @@ export class MarketplaceStore {
     listingType: 'vehicle' | 'property';
     category: string;
     subcategory?: string;
+    highlights?: string[];
     dealTypes: PublicVehicle['dealTypes'];
     desiredTradeIn?: string;
     brand: string;
@@ -471,6 +475,7 @@ export class MarketplaceStore {
       listingType: input.listingType,
       category: input.category,
       subcategory: input.subcategory,
+      highlights: input.highlights,
       dealTypes: input.dealTypes && input.dealTypes.length > 0 ? input.dealTypes : ['no_dinheiro'],
       desiredTradeIn: input.desiredTradeIn,
       brand: input.brand,
