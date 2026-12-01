@@ -474,92 +474,67 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
     <article
       className="hidden w-full gap-3 rounded-[24px] border border-logo-purple/25 bg-white p-3 shadow-sm transition hover:shadow-lg md:flex md:flex-row md:items-stretch"
     >
-      {/* PARTE 1 (ESQUERDA): Foto arredondada limpa + carrossel compacto de miniaturas */}
-      <div className="flex w-[262px] shrink-0 flex-row gap-1.5">
-        <div className="relative h-[222px] flex-1 overflow-hidden rounded-2xl bg-slate-900">
-          <img
-            src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
-            alt={`${vehicle.brand} ${specs.model} - Foto ${activeImageIdx + 1}`}
-            onClick={() => setShowGalleryModal(true)}
-            className="h-full w-full cursor-zoom-in object-cover object-center transition-all duration-300"
-          />
+      {/* PARTE 1 (ESQUERDA): Foto arredondada limpa com setas esquerda/direita (sem menu lateral) */}
+      <div className="relative h-[222px] w-[252px] shrink-0 overflow-hidden rounded-2xl bg-slate-900">
+        <img
+          src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
+          alt={`${vehicle.brand} ${specs.model} - Foto ${activeImageIdx + 1}`}
+          onClick={() => setShowGalleryModal(true)}
+          className="h-full w-full cursor-zoom-in object-cover object-center transition-all duration-300"
+        />
 
-          <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
-            <BrandLogo brand={vehicle.brand} size={28} className="shadow-md" />
-            {isLocked && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-logo-purple px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
-                <Lock className="h-3 w-3" />
-                Acordo Confirmado
-              </span>
-            )}
-          </div>
-
-          <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
-            <span className="rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
-              {activeImageIdx + 1}/{galleryImages.length}
+        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+          <BrandLogo brand={vehicle.brand} size={28} className="shadow-md" />
+          {isLocked && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-logo-purple px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
+              <Lock className="h-3 w-3" />
+              Acordo Confirmado
             </span>
-            <button
-              type="button"
-              onClick={() => setShowGalleryModal(true)}
-              className="flex items-center justify-center rounded-lg bg-black/55 p-1 text-white backdrop-blur-xs transition hover:bg-logo-purple"
-              title="Ampliar imagens"
-              aria-label="Ampliar imagens"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          )}
         </div>
 
-        {/* Miniaturas verticais compactas ao lado da foto */}
-        <div className="relative flex h-[222px] w-[48px] shrink-0 flex-col items-center gap-1 rounded-2xl bg-[#f3f4f6] p-1">
+        {/* Setas esquerda/direita para empurrar as fotos */}
+        {galleryImages.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx(
+                  (activeImageIdx - 1 + galleryImages.length) % galleryImages.length
+                );
+              }}
+              className="absolute left-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white shadow-md backdrop-blur-xs transition hover:bg-logo-purple"
+              aria-label="Foto anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx((activeImageIdx + 1) % galleryImages.length);
+              }}
+              className="absolute right-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white shadow-md backdrop-blur-xs transition hover:bg-logo-purple"
+              aria-label="Próxima foto"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </>
+        )}
+
+        <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
+          <span className="rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+            {activeImageIdx + 1}/{galleryImages.length}
+          </span>
           <button
             type="button"
-            onClick={() => handleCarouselStep(-1)}
-            className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs transition hover:bg-logo-purple hover:text-white md:h-5 md:w-full"
-            title="Imagem anterior"
-            aria-label="Imagem anterior"
+            onClick={() => setShowGalleryModal(true)}
+            className="flex items-center justify-center rounded-lg bg-black/55 p-1 text-white backdrop-blur-xs transition hover:bg-logo-purple"
+            title="Ampliar imagens"
+            aria-label="Ampliar imagens"
           >
-            <ChevronLeft className="h-3.5 w-3.5 md:hidden" />
-            <ChevronUp className="hidden h-3.5 w-3.5 md:block" />
-          </button>
-
-          <div
-            ref={thumbsContainerRef}
-            className="flex flex-1 flex-row items-center gap-1 overflow-x-auto scroll-smooth [scrollbar-width:none] md:w-full md:flex-col md:overflow-x-hidden md:overflow-y-auto [&::-webkit-scrollbar]:hidden"
-          >
-            {galleryImages.map((imgUrl, idx) => {
-              const isSelected = idx === activeImageIdx;
-              return (
-                <button
-                  key={`${vehicle.id}-thumb-${idx}`}
-                  type="button"
-                  onClick={() => handleSelectThumb(idx)}
-                  className={`relative h-[42px] w-[58px] shrink-0 overflow-hidden rounded-lg border-2 transition md:h-[36px] md:w-full ${
-                    isSelected
-                      ? 'border-logo-purple ring-1 ring-logo-purple/40'
-                      : 'border-transparent opacity-70 hover:opacity-100'
-                  }`}
-                  title={`Ver foto ${idx + 1}`}
-                >
-                  <img
-                    src={imgUrl}
-                    alt={`Miniatura ${idx + 1}`}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleCarouselStep(1)}
-            className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs transition hover:bg-logo-purple hover:text-white md:h-5 md:w-full"
-            title="Próxima imagem"
-            aria-label="Próxima imagem"
-          >
-            <ChevronRight className="h-3.5 w-3.5 md:hidden" />
-            <ChevronDown className="hidden h-3.5 w-3.5 md:block" />
+            <ZoomIn className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
