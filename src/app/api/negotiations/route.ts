@@ -16,6 +16,10 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const store = getMarketplaceStore();
 
+    if (body.vehicle && typeof body.vehicle === 'object' && body.vehicle.id === body.vehicleId) {
+      store.upsertVehicleFromClient(body.vehicle);
+    }
+
     if (body.modality === 'cash_only') {
       const result = store.createCashProposal({
         vehicleId: body.vehicleId,

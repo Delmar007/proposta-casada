@@ -251,6 +251,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         body: JSON.stringify({
           modality: 'cash_only',
           vehicleId: vehicle.id,
+          vehicle,
           cashAmount: numericAmount,
           messageText: `Proposta de ${formatBRL(numericAmount)} enviada pelo feed para ${vehicle.brand} ${specs.model}.`,
         }),

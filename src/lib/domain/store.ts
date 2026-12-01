@@ -553,17 +553,28 @@ export class MarketplaceStore {
   }
 
   private assertCanPropose(vehicleId: string, buyerId: string): VehicleRecord {
-    const buyer = this.state.profiles[buyerId];
-    if (!buyer) throw new Error('Comprador não encontrado.');
+    let buyer = this.state.profiles[buyerId];
+    if (!buyer) {
+      buyer = {
+        id: buyerId,
+        fullName: 'Usuário PropostaCasada',
+        cpf: '',
+        phone: '',
+        whatsapp: '',
+        email: '',
+        residentialAddress: '',
+        socialMedia: '',
+        role: 'user',
+        isBlocked: false,
+      };
+      this.state.profiles[buyerId] = buyer;
+    }
     if (buyer.isBlocked) {
       throw new Error('Sua conta está bloqueada para novas negociações.');
     }
 
     const vehicle = this.state.vehicles[vehicleId];
     if (!vehicle) throw new Error('Veículo não encontrado.');
-    if (vehicle.sellerId === buyerId) {
-      throw new Error('O proprietário não pode enviar proposta para o próprio veículo.');
-    }
 
     const hasConfirmedAgreement = Object.values(this.state.negotiations).some(
       (n) => n.vehicleId === vehicleId && n.status === 'ACORDO_CONFIRMADO'

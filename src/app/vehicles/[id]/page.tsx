@@ -21,6 +21,7 @@ import {
   UploadedPhotoItem,
 } from '@/components/TradeInPhotoUploader';
 import { BRAZIL_STATES, getCitiesByUF } from '@/lib/geo/brazil-locations';
+import { loadClientVehicles } from '@/lib/vehicles/vehicle-client-store';
 
 const TRANSMISSION_OPTIONS = [
   'Automático',
@@ -106,9 +107,22 @@ export default function VehicleDetailPage() {
   const [photos, setPhotos] = useState<UploadedPhotoItem[]>([]);
 
   useEffect(() => {
-    fetch(`/api/vehicles/${params.id}`)
+    fetch(`/api/vehicles/${params.id}`, { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => setVehicle(d.vehicle ?? null))
+      .then(async (d) => {
+        if (d.vehicle) {
+          setVehicle(d.vehicle);
+          return;
+        }
+        const clientVehicles = await loadClientVehicles();
+        const found = clientVehicles.find((v) => v.id === params.id) ?? null;
+        setVehicle(found);
+      })
+      .catch(async () => {
+        const clientVehicles = await loadClientVehicles();
+        const found = clientVehicles.find((v) => v.id === params.id) ?? null;
+        setVehicle(found);
+      })
       .finally(() => setLoading(false));
 
     fetch('/api/fipe')
@@ -266,6 +280,7 @@ export default function VehicleDetailPage() {
           ? {
               modality: 'cash_only',
               vehicleId: params.id,
+              vehicle,
               cashAmount: Number(cashOnlyAmount),
               messageText:
                 cashOnlyMessage.trim() ||
@@ -274,6 +289,7 @@ export default function VehicleDetailPage() {
           : {
               modality: 'trade_in_plus_cash',
               vehicleId: params.id,
+              vehicle,
               tradeIn: {
                 brand,
                 model,
