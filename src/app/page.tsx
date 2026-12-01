@@ -173,12 +173,15 @@ export default function MarketplaceHomePage() {
         ? 'animate-banner-fade'
         : 'animate-banner-side-to-side';
 
+  const SHOW_HOME_BANNER = false;
+
   return (
     <div className="mx-auto w-full max-w-[1024px]">
       {/* =====================================================================
-          BANNER PRINCIPAL — 1024 x 250 px no desktop, proporcional no mobile
+          BANNER PRINCIPAL — Ocultado temporariamente na página inicial
+          (estrutura interna e painel /admin mantidos intactos)
          ===================================================================== */}
-      {activeBanner ? (
+      {SHOW_HOME_BANNER && (activeBanner ? (
         <section className="relative h-[156px] w-full max-w-[1024px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm sm:h-[195px] md:h-[250px]">
           <div key={activeBanner.id} className={`h-full w-full ${activeBannerAnimClass}`}>
             {activeBanner.linkUrl ? (
@@ -290,7 +293,7 @@ export default function MarketplaceHomePage() {
           </Link>
         </div>
       </section>
-      )}
+      ))}
 
       {/* =====================================================================
           FEED DE VEÍCULOS — Desktop: 1024 x 400 px (3 partes horizontais)
