@@ -281,6 +281,15 @@ export function SubcategoryIllustration({
 
   // ==================== TRICICLOS / QUADRICICLOS / UTVs ====================
   if (cat.includes('triciclo') || cat.includes('quadriciclo') || cat.includes('utv')) {
+    if (sub.includes('utv')) {
+      return (
+        <img
+          src="/icons/utv.png"
+          alt="UTV"
+          className={`${className} object-contain mix-blend-multiply`}
+        />
+      );
+    }
     return (
       <svg viewBox="0 0 80 40" className={className} fill="none" aria-hidden="true">
         <ellipse cx="40" cy="34" rx="26" ry="2.2" fill="#e2e8f0" />
