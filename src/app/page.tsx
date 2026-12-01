@@ -872,7 +872,7 @@ export default function MarketplaceHomePage() {
                           <option value="menor_valor">Aceita carro de menor valor</option>
                           <option value="maior_valor">Aceita carro de maior valor</option>
                           <option value="troca_na_orelha">Aceita troca na orelha</option>
-                          <option value="imovel_na_troca">Aceita imóvel na troca</option>
+                          <option value="imovel_na_troca">Aceito imóvel na troca</option>
                         </select>
                       </div>
 
