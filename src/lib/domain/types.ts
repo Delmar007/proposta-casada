@@ -20,6 +20,7 @@ export type DealTypeOption =
   | 'menor_valor'
   | 'maior_valor'
   | 'troca_na_orelha'
+  | 'imovel_na_troca'
   | 'imovel_menor_valor'
   | 'imovel_maior_valor'
   | 'imovel_mesmo_preco'

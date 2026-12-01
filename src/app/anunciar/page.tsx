@@ -70,6 +70,7 @@ const VEHICLE_DEAL_TYPE_OPTIONS: Array<{ value: DealTypeOption; label: string }>
   { value: 'menor_valor', label: 'Aceita carro de menor valor' },
   { value: 'maior_valor', label: 'Aceita carro de maior valor' },
   { value: 'troca_na_orelha', label: 'Aceita troca na orelha' },
+  { value: 'imovel_na_troca', label: 'Aceita imóvel na troca' },
 ];
 
 const PROPERTY_DEAL_TYPE_OPTIONS: Array<{ value: DealTypeOption; label: string }> = [
