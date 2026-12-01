@@ -475,7 +475,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
       className="hidden w-full gap-3 rounded-[24px] border border-logo-purple/25 bg-white p-3 shadow-sm transition hover:shadow-lg md:flex md:flex-row md:items-stretch"
     >
       {/* PARTE 1 (ESQUERDA): Foto arredondada limpa + carrossel compacto de miniaturas */}
-      <div className="flex w-[244px] shrink-0 flex-row gap-1.5">
+      <div className="flex w-[262px] shrink-0 flex-row gap-1.5">
         <div className="relative h-[222px] flex-1 overflow-hidden rounded-2xl bg-slate-900">
           <img
             src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
@@ -564,55 +564,44 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         </div>
       </div>
 
-      {/* PARTE 2 (MEIO): Título + Pill FIPE, 4 chips cinzas, localização e Aceito (estilo card horizontal do modelo) */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5 py-0.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="truncate text-[16px] font-extrabold leading-tight text-slate-900">
-              {vehicle.brand} {specs.model}
-            </h3>
-            <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
-              {specs.version} • {vehicle.manufactureYear}/{vehicle.modelYear}
-              {vehicle.subcategory ? ` • ${vehicle.subcategory}` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(`/vehicles/${vehicle.id}`)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-logo-purple px-3 py-1.5 text-xs font-black text-white shadow-xs transition hover:bg-logo-purple-light"
-            title="Referência Tabela FIPE"
-          >
-            <Flame className="h-3.5 w-3.5 text-logo-green" />
-            <span>FIPE {formatCompactBRL(vehicle.fipePrice)}</span>
-          </button>
+      {/* PARTE 2 (MEIO): Título + 4 chips cinzas (2 em cima, 2 em baixo) + localização e Aceito */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-0.5">
+        <div className="min-w-0">
+          <h3 className="truncate text-[15px] font-extrabold leading-tight text-slate-900">
+            {vehicle.brand} {specs.model}
+          </h3>
+          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+            {specs.version} • {vehicle.manufactureYear}/{vehicle.modelYear}
+            {vehicle.subcategory ? ` • ${vehicle.subcategory}` : ''}
+          </p>
         </div>
 
-        {/* 4 Chips Cinzas Arredondados com Ícones */}
-        <div className="grid grid-cols-4 gap-2">
+        {/* 4 Chips Cinzas Arredondados com Ícones (2 em cima, 2 em baixo) */}
+        <div className="grid grid-cols-2 gap-1.5">
           {[
             {
-              icon: <Gauge className="h-4 w-4 text-slate-800" />,
+              icon: <Gauge className="h-3.5 w-3.5 shrink-0 text-slate-800" />,
               value: `${vehicle.mileage.toLocaleString('pt-BR')} km`,
             },
             {
-              icon: <Fuel className="h-4 w-4 text-slate-800" />,
+              icon: <Fuel className="h-3.5 w-3.5 shrink-0 text-slate-800" />,
               value: specs.fuel,
             },
             {
-              icon: <Cog className="h-4 w-4 text-slate-800" />,
+              icon: <Cog className="h-3.5 w-3.5 shrink-0 text-slate-800" />,
               value: `${specs.displacement} • ${specs.power}`,
             },
             {
-              icon: <Compass className="h-4 w-4 text-slate-800" />,
+              icon: <Compass className="h-3.5 w-3.5 shrink-0 text-slate-800" />,
               value: specs.traction,
             },
           ].map((chip, i) => (
             <div
               key={i}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl bg-[#f3f4f6] px-1.5 py-2.5 text-center"
+              className="flex items-center gap-1.5 rounded-xl bg-[#f3f4f6] px-2 py-2"
             >
               {chip.icon}
-              <span className="w-full truncate text-[11px] font-bold leading-tight text-slate-700">
+              <span className="min-w-0 flex-1 truncate text-[11px] font-bold leading-tight text-slate-700">
                 {chip.value}
               </span>
             </div>
@@ -620,22 +609,22 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         </div>
 
         {/* Localização + Aceito */}
-        <div className="space-y-1">
-          <div className="flex items-center gap-1 text-xs font-bold text-logo-purple">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1 text-[11.5px] font-bold text-logo-purple">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span>
+            <span className="truncate">
               {vehicle.city}, {vehicle.state}
             </span>
           </div>
-          <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
+          <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
             <strong className="text-slate-800">Aceito:</strong>{' '}
             {vehicle.desiredTradeIn || formatDealTypesLabel(vehicle.dealTypes)}
           </p>
         </div>
       </div>
 
-      {/* PARTE 3 (DIREITA): Grade 3x3 de Propostas + Input + Botão Salvar/Permuta + Coração Quadrado */}
-      <div className="flex w-[238px] shrink-0 flex-col justify-between gap-2 border-l border-slate-100 pl-3">
+      {/* PARTE 3 (DIREITA): FIPE + FAÇA A SUA PROPOSTA (alinhado à direita) + Grade 3x3 + Input + Ações */}
+      <div className="flex w-[224px] shrink-0 flex-col justify-between gap-1.5 border-l border-slate-100 pl-3">
         {isLocked ? (
           <div className="my-auto rounded-xl border border-uva-200 bg-uva-50 p-3 text-xs text-uva-900">
             <p className="font-bold">Veículo com Acordo Confirmado</p>
@@ -645,9 +634,20 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           </div>
         ) : (
           <>
-            <p className="text-center text-[15px] font-black uppercase tracking-wide text-logo-purple">
-              FAÇA A SUA PROPOSTA
-            </p>
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => router.push(`/vehicles/${vehicle.id}`)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-logo-purple px-2 py-1 text-[10px] font-black text-white shadow-2xs transition hover:bg-logo-purple-light"
+                title="Referência Tabela FIPE"
+              >
+                <Flame className="h-3 w-3 text-logo-green" />
+                <span>{formatCompactBRL(vehicle.fipePrice)}</span>
+              </button>
+              <p className="text-right text-[11px] font-black uppercase leading-tight tracking-wide text-logo-purple">
+                FAÇA A SUA PROPOSTA
+              </p>
+            </div>
             <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 rounded-2xl bg-[#f3f4f6] p-1.5">
               {Array.from({ length: 9 }, (_, idx) => {
                 const item = proposals[idx];

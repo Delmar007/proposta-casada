@@ -203,8 +203,8 @@ export function SubcategoryIllustration({
     );
   }
 
-  // ==================== CAMINHÕES ====================
-  if (cat.includes('caminh')) {
+  // ==================== CAMINHÕES E REBOCÁVEIS ====================
+  if (cat.includes('caminh') || cat.includes('reboc')) {
     const isCavalo = sub.includes('cavalo');
     const isBau = sub.includes('bau') || sub.includes('refrigerado');
     const isCacamba = sub.includes('cacamba');
@@ -319,8 +319,8 @@ export function SubcategoryIllustration({
     );
   }
 
-  // ==================== TRATORES / REBOCÁVEIS ====================
-  if (cat.includes('trator') || cat.includes('reboc')) {
+  // ==================== TRATORES ====================
+  if (cat.includes('trator')) {
     return (
       <svg viewBox="0 0 80 40" className={className} fill="none" aria-hidden="true">
         <ellipse cx="40" cy="34" rx="28" ry="2.3" fill="#e2e8f0" />

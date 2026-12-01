@@ -31,6 +31,8 @@ export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
     'Cavalo 4x2',
     'Cavalo 6x2',
     'Cavalo 6x4',
+  ],
+  Rebocáveis: [
     'Baú / Sider',
     'Caçamba',
     'Carroceria',
@@ -40,6 +42,9 @@ export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
     'Munck / Guindaste',
     'Betoneira',
     'Boiadeiro / Graneleiro',
+    'Carreta / Semirreboque',
+    'Reboque / Carretinha',
+    'Trailer / Motorhome',
   ],
   'Ônibus/Vans': [
     'Van de Passageiros',
@@ -64,12 +69,12 @@ export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
     'Bote / Inflável',
     'Catamarã / Escuna',
   ],
-  'Tratores/Rebocáveis': [
+  Tratores: [
     'Trator Agrícola',
+    'Trator de Esteira',
     'Colheitadeira',
-    'Carreta / Semirreboque',
-    'Reboque / Carretinha',
-    'Trailer / Motorhome',
+    'Pá Carregadeira',
+    'Retroescavadeira',
     'Implemento Agrícola',
   ],
   Residências: [

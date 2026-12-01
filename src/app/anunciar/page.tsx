@@ -16,10 +16,11 @@ const VEHICLE_CATEGORIES = [
   'Carros',
   'Motos',
   'Caminhões',
+  'Rebocáveis',
   'Ônibus/Vans',
   'Triciclos/Quadriciclos/UTVs',
   'Náutica',
-  'Tratores/Rebocáveis',
+  'Tratores',
 ] as const;
 
 const PROPERTY_CATEGORIES = ['Residências', 'Comerciais', 'Rurais'] as const;
