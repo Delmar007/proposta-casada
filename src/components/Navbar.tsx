@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { DEMO_USERS, useActiveUser } from './ActiveUserProvider';
 import { AuthModal } from './AuthModal';
+import { SubcategoryIllustration } from './SubcategoryIllustration';
 import { CATEGORY_SUBCATEGORIES, PRODUCT_CATEGORIES } from '@/lib/domain/categories';
 import { DealTypeOption } from '@/lib/domain/types';
 import { BRAZIL_STATES, getCitiesByUF } from '@/lib/geo/brazil-locations';
@@ -646,48 +647,139 @@ export function Navbar() {
       </div>
       </header>
 
-      {/* BARRA DE CATEGORIAS — Travada no topo ao rolar o feed */}
+      {/* BARRA DE CATEGORIAS — Seletor à esquerda + Caixinhas visuais de subcategorias */}
       <nav
         ref={categoryNavRef}
         aria-label="Categorias de produtos"
-        className="sticky top-0 z-40 border-b border-slate-200 bg-white shadow-2xs"
+        className="sticky top-0 z-40 border-b border-slate-200 bg-[#f5f6f8] shadow-2xs"
       >
-        <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-2 overflow-x-auto px-3 py-2.5 [scrollbar-width:none] sm:gap-2.5 sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {PRODUCT_CATEGORIES.map((category) => {
-            const isActive = activeCategory === category;
-            const isOpen = openCategoryMenu === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => {
-                  setActiveCategory(category);
-                  setActiveSubcategory(null);
-                  setOpenCategoryMenu((prev) => (prev === category ? null : category));
-                  router.push('/');
-                }}
-                className={`shrink-0 whitespace-nowrap text-[14px] font-semibold transition sm:text-[15px] ${
-                  isActive || isOpen
-                    ? 'text-logo-purple-light underline decoration-2 underline-offset-4'
-                    : 'text-logo-purple hover:text-logo-purple-light'
+        <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-3 px-3 py-2 sm:px-0">
+          {/* Caixa à esquerda: "Categorias" (fixa o nome da categoria escolhida) + menu vertical */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setOpenCategoryMenu((prev) => (prev === '__categories__' ? null : '__categories__'))
+              }
+              className={`inline-flex h-11 items-center gap-2 rounded-2xl border px-4 text-sm font-extrabold shadow-2xs transition ${
+                activeCategory || openCategoryMenu === '__categories__'
+                  ? 'border-logo-purple bg-white text-logo-purple'
+                  : 'border-slate-300 bg-white text-slate-800 hover:border-logo-purple hover:text-logo-purple'
+              }`}
+              aria-expanded={openCategoryMenu === '__categories__'}
+            >
+              <span className="max-w-[160px] truncate">
+                {activeCategory ?? 'Categorias'}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 transition-transform ${
+                  openCategoryMenu === '__categories__' ? 'rotate-180' : ''
                 }`}
-              >
-                {category}
-              </button>
-            );
-          })}
+              />
+            </button>
 
-          {/* Botão de alternância Visualização Vertical / Horizontal ao lado de Rurais */}
+            {openCategoryMenu === '__categories__' && (
+              <div className="absolute left-0 top-full z-50 mt-1.5 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                <ul className="max-h-[65vh] space-y-0.5 overflow-y-auto">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory(null);
+                        setActiveSubcategory(null);
+                        setOpenCategoryMenu(null);
+                        router.push('/');
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                        !activeCategory
+                          ? 'bg-logo-purple text-white'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-logo-purple'
+                      }`}
+                    >
+                      <span>Todas as categorias</span>
+                    </button>
+                  </li>
+                  {PRODUCT_CATEGORIES.map((category) => {
+                    const isSelected = activeCategory === category;
+                    return (
+                      <li key={category}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCategory(category);
+                            setActiveSubcategory(null);
+                            setOpenCategoryMenu(null);
+                            router.push('/');
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${
+                            isSelected
+                              ? 'bg-uva-50 font-extrabold text-logo-purple'
+                              : 'text-slate-700 hover:bg-slate-50 hover:text-logo-purple'
+                          }`}
+                        >
+                          <span>{category}</span>
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {CATEGORY_SUBCATEGORIES[category]?.length ?? 0}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {/* Caixinhas visuais de subcategorias (com desenho do veículo/imóvel + nome) */}
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {activeCategory && CATEGORY_SUBCATEGORIES[activeCategory] ? (
+              CATEGORY_SUBCATEGORIES[activeCategory].map((sub) => {
+                const isSubSelected = activeSubcategory === sub;
+                return (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => {
+                      setActiveSubcategory(isSubSelected ? null : sub);
+                      if (pathname !== '/') router.push('/');
+                    }}
+                    className={`flex shrink-0 flex-col items-center justify-center rounded-2xl bg-white px-3 py-1.5 transition ${
+                      isSubSelected
+                        ? 'border-2 border-logo-purple shadow-xs'
+                        : 'border border-slate-200/90 hover:border-logo-purple/50 hover:shadow-2xs'
+                    }`}
+                  >
+                    <SubcategoryIllustration
+                      category={activeCategory}
+                      subcategory={sub}
+                      className="h-8 w-14"
+                    />
+                    <span
+                      className={`mt-0.5 whitespace-nowrap text-[11px] leading-tight ${
+                        isSubSelected
+                          ? 'font-extrabold text-logo-purple'
+                          : 'font-semibold text-slate-700'
+                      }`}
+                    >
+                      {sub}
+                    </span>
+                  </button>
+                );
+              })
+            ) : null}
+          </div>
+
+          {/* Botão de alternância Visualização Vertical / Horizontal */}
           <button
             type="button"
             onClick={() => {
               toggleFeedViewMode();
               if (pathname !== '/') router.push('/');
             }}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition ${
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
               feedViewMode === 'vertical'
                 ? 'border-logo-purple bg-logo-purple text-white'
-                : 'border-logo-purple/30 bg-logo-purple-50 text-logo-purple hover:bg-logo-purple/15'
+                : 'border-slate-300 bg-white text-logo-purple hover:border-logo-purple hover:bg-uva-50'
             }`}
             title={
               feedViewMode === 'vertical'
@@ -703,59 +795,6 @@ export function Navbar() {
             )}
           </button>
         </div>
-
-        {/* Menu Vertical de Subcategorias — 1024 px no desktop, vertical no mobile */}
-        {openCategoryMenu && CATEGORY_SUBCATEGORIES[openCategoryMenu] && (
-          <div className="absolute left-0 right-0 top-full z-50 px-3 sm:px-0">
-            <div className="mx-auto mt-1 w-full max-w-[1024px] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
-              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-uva-700">
-                  {openCategoryMenu}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(openCategoryMenu);
-                    setActiveSubcategory(null);
-                    setSearchQuery('');
-                    setOpenCategoryMenu(null);
-                    router.push('/');
-                  }}
-                  className="text-xs font-semibold text-slate-500 hover:text-uva-700"
-                >
-                  Ver todos
-                </button>
-              </div>
-
-              <ul className="grid max-h-[65vh] grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-3 md:grid-cols-4">
-                {CATEGORY_SUBCATEGORIES[openCategoryMenu].map((sub) => {
-                  const isSubSelected =
-                    activeCategory === openCategoryMenu && activeSubcategory === sub;
-                  return (
-                    <li key={sub}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveCategory(openCategoryMenu);
-                          setActiveSubcategory(sub);
-                          setOpenCategoryMenu(null);
-                          router.push('/');
-                        }}
-                        className={`flex w-full items-center rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
-                          isSubSelected
-                            ? 'bg-uva-50 font-bold text-uva-700'
-                            : 'text-slate-700 hover:bg-slate-50 hover:text-uva-700'
-                        }`}
-                      >
-                        {sub}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </div>
-        )}
       </nav>
       {showAdminPasswordModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
