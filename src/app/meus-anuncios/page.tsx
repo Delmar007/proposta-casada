@@ -144,6 +144,24 @@ export default function MeusAnunciosPage() {
       ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
       : '—';
 
+  const parseReaisInput = (raw: string): number => {
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return 0;
+    return Number(digits) / 100;
+  };
+
+  const formatReaisInput = (raw: string): string => {
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return '';
+    return (Number(digits) / 100).toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    });
+  };
+
+  const numberToReaisInput = (val?: number): string =>
+    typeof val === 'number' && !Number.isNaN(val) && val > 0 ? formatBRL(val) : '';
+
   const startEditing = (v: StoredVehicleItem) => {
     setFeedback('');
     setEditingId(v.id);
@@ -160,9 +178,9 @@ export default function MeusAnunciosPage() {
     setEditColor(v.color ?? '');
     setEditCity(v.city ?? '');
     setEditState(v.state ?? '');
-    setEditFipePrice(String(v.fipePrice ?? ''));
-    setEditAskingPrice(String(v.askingPrice ?? v.fipePrice ?? ''));
-    setEditMinPrice(String(v.minConfidentialPrice ?? ''));
+    setEditFipePrice(numberToReaisInput(v.fipePrice));
+    setEditAskingPrice(numberToReaisInput(v.askingPrice ?? v.fipePrice));
+    setEditMinPrice(numberToReaisInput(v.minConfidentialPrice));
     setEditDesiredTradeIn(v.desiredTradeIn ?? '');
     setEditDescription(v.description ?? '');
     setEditHighlights(Array.isArray(v.highlights) ? v.highlights : []);
@@ -211,9 +229,9 @@ export default function MeusAnunciosPage() {
       color: editColor.trim() || original.color,
       city: editCity.trim() || original.city,
       state: editState.trim().toUpperCase() || original.state,
-      fipePrice: Number(editFipePrice) || original.fipePrice,
-      askingPrice: Number(editAskingPrice) || original.askingPrice,
-      minConfidentialPrice: editMinPrice ? Number(editMinPrice) : original.minConfidentialPrice,
+      fipePrice: parseReaisInput(editFipePrice) || original.fipePrice,
+      askingPrice: parseReaisInput(editAskingPrice) || original.askingPrice,
+      minConfidentialPrice: parseReaisInput(editMinPrice) || original.minConfidentialPrice,
       desiredTradeIn: editDesiredTradeIn.trim() || undefined,
       description: editDescription.trim(),
       highlights: editHighlights,
@@ -675,9 +693,11 @@ export default function MeusAnunciosPage() {
                           Preço FIPE (R$)
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="numeric"
                           value={editFipePrice}
-                          onChange={(e) => setEditFipePrice(e.target.value)}
+                          onChange={(e) => setEditFipePrice(formatReaisInput(e.target.value))}
+                          placeholder="R$ 0,00"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold focus:border-logo-purple focus:bg-white focus:outline-none"
                         />
                       </div>
@@ -686,9 +706,11 @@ export default function MeusAnunciosPage() {
                           Valor Pedido (R$)
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="numeric"
                           value={editAskingPrice}
-                          onChange={(e) => setEditAskingPrice(e.target.value)}
+                          onChange={(e) => setEditAskingPrice(formatReaisInput(e.target.value))}
+                          placeholder="R$ 0,00"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold focus:border-logo-purple focus:bg-white focus:outline-none"
                         />
                       </div>
@@ -697,9 +719,11 @@ export default function MeusAnunciosPage() {
                           Valor Mínimo Aceito (R$)
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="numeric"
                           value={editMinPrice}
-                          onChange={(e) => setEditMinPrice(e.target.value)}
+                          onChange={(e) => setEditMinPrice(formatReaisInput(e.target.value))}
+                          placeholder="R$ 0,00"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold focus:border-logo-purple focus:bg-white focus:outline-none"
                         />
                       </div>
