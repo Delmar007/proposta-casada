@@ -81,6 +81,18 @@ export async function saveVehicleToClientStore(vehicle: StoredVehicleItem): Prom
   await idbSet(IDB_KEY, next);
 }
 
+export async function updateClientVehicleData(
+  vehicleId: string,
+  updated: StoredVehicleItem
+): Promise<void> {
+  const current = await loadClientVehicles();
+  const exists = current.some((v) => v.id === vehicleId);
+  const next = exists
+    ? current.map((v) => (v.id === vehicleId ? { ...v, ...updated, id: vehicleId } : v))
+    : [{ ...updated, id: vehicleId }, ...current];
+  await idbSet(IDB_KEY, next);
+}
+
 export async function updateClientVehicleModeration(
   vehicleId: string,
   action: 'approve' | 'pause' | 'delete',

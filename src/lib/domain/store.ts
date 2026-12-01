@@ -434,6 +434,29 @@ export class MarketplaceStore {
     }
   }
 
+  public updateVehicleListing(
+    vehicleId: string,
+    patch: Partial<VehicleRecord>
+  ): VehicleRecord {
+    const existing = this.state.vehicles[vehicleId];
+    if (!existing) {
+      throw new Error('Anúncio não encontrado.');
+    }
+    const nextImages =
+      Array.isArray(patch.images) && patch.images.length > 0 ? patch.images : existing.images;
+    const updated: VehicleRecord = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      sellerId: existing.sellerId,
+      images: nextImages,
+      imageUrl: nextImages && nextImages.length > 0 ? nextImages[0] : existing.imageUrl,
+    };
+    this.state.vehicles[vehicleId] = updated;
+    this.saveState();
+    return updated;
+  }
+
   public getPublicVehicleById(vehicleId: string): PublicVehicle | null {
     const v = this.state.vehicles[vehicleId];
     return v ? this.toPublicVehicle(v) : null;

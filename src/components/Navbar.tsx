@@ -447,6 +447,22 @@ export function Navbar() {
             <MessageSquare className="h-[18px] w-[18px]" />
           </Link>
 
+          {/* 5. Meus Anúncios (ícone de carro entre Chat e Foto/Login) */}
+          <Link
+            href="/meus-anuncios"
+            onClick={(e) => {
+              if (!isAuthenticated) {
+                e.preventDefault();
+                openAuthModal();
+              }
+            }}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
+            title="Meus Anúncios"
+            aria-label="Meus Anúncios"
+          >
+            <Car className="h-[18px] w-[18px]" />
+          </Link>
+
           {/* 5. Login / Perfil (imagem quadrada chanfrada + nome do lado direito) */}
           {!isAuthenticated ? (
             <button
