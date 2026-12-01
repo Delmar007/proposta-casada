@@ -32,6 +32,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     const store = getMarketplaceStore();
+    if (body.vehicle && typeof body.vehicle === 'object' && body.vehicle.id === vehicleId) {
+      store.upsertVehicleFromClient(body.vehicle);
+    }
     const result = store.moderateVehicleListing(vehicleId, action);
     return NextResponse.json(result);
   } catch (err) {

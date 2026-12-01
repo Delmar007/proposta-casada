@@ -46,6 +46,10 @@ import {
   renderPositionedBannerToDataUrl,
   savePersistedBanners,
 } from '@/lib/banners/banner-store';
+import {
+  mergeWithClientVehicles,
+  updateClientVehicleModeration,
+} from '@/lib/vehicles/vehicle-client-store';
 
 type AdminTab =
   | 'aprovacao'
@@ -263,7 +267,16 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch('/api/admin/vehicles', { cache: 'no-store' });
       const data = await res.json();
-      setAdminVehicles(Array.isArray(data.vehicles) ? data.vehicles : []);
+      const serverList: AdminVehicleItem[] = Array.isArray(data.vehicles) ? data.vehicles : [];
+      const merged = await mergeWithClientVehicles<AdminVehicleItem>(serverList);
+      const order = { pending: 0, paused: 1, approved: 2 } as const;
+      merged.sort((a, b) => {
+        const sa = order[a.moderationStatus ?? 'approved'];
+        const sb = order[b.moderationStatus ?? 'approved'];
+        if (sa !== sb) return sa - sb;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+      setAdminVehicles(merged);
     } finally {
       setLoadingVehicles(false);
     }
@@ -279,14 +292,14 @@ export default function AdminDashboardPage() {
     }
     setBusyVehicleId(vehicleId);
     try {
-      const res = await fetch('/api/admin/vehicles', {
+      const targetVehicle = adminVehicles.find((v) => v.id === vehicleId);
+      await updateClientVehicleModeration(vehicleId, action, targetVehicle);
+      await fetch('/api/admin/vehicles', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vehicleId, action }),
-      });
-      if (res.ok) {
-        await loadAdminVehicles();
-      }
+        body: JSON.stringify({ vehicleId, action, vehicle: targetVehicle }),
+      }).catch(() => {});
+      await loadAdminVehicles();
     } finally {
       setBusyVehicleId(null);
     }

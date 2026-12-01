@@ -39,7 +39,9 @@ export interface MarketplaceState {
   negotiationCounter: number;
 }
 
-const DATA_FILE = path.join(process.cwd(), '.data', 'marketplace-state.json');
+const DATA_FILE = process.env.VERCEL
+  ? '/tmp/marketplace-state.json'
+  : path.join(process.cwd(), '.data', 'marketplace-state.json');
 
 function createSeedState(): MarketplaceState {
   const now = new Date().toISOString();
@@ -418,6 +420,18 @@ export class MarketplaceStore {
     }
     this.saveState();
     return { vehicle: existing };
+  }
+
+  public upsertVehicleFromClient(vehicle: VehicleRecord): void {
+    if (!vehicle?.id) return;
+    if (!this.state.vehicles[vehicle.id]) {
+      this.state.vehicles[vehicle.id] = {
+        ...vehicle,
+        sellerId: vehicle.sellerId || 'seller-1',
+        minConfidentialPrice: vehicle.minConfidentialPrice ?? vehicle.fipePrice ?? 0,
+      };
+      this.saveState();
+    }
   }
 
   public getPublicVehicleById(vehicleId: string): PublicVehicle | null {

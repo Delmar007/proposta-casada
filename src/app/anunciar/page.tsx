@@ -25,6 +25,7 @@ import { AuthGate } from '@/components/AuthGate';
 import { TradeInPhotoUploader, UploadedPhotoItem } from '@/components/TradeInPhotoUploader';
 import { BRAZIL_STATES, getCitiesByUF } from '@/lib/geo/brazil-locations';
 import { CATEGORY_SUBCATEGORIES } from '@/lib/domain/categories';
+import { saveVehicleToClientStore } from '@/lib/vehicles/vehicle-client-store';
 
 const VEHICLE_CATEGORIES = [
   'Carros',
@@ -604,6 +605,14 @@ export default function AnunciarPage() {
         setError(json.error ?? 'Não foi possível cadastrar o anúncio.');
         setSubmitting(false);
         return;
+      }
+
+      if (json.vehicle) {
+        await saveVehicleToClientStore({
+          ...json.vehicle,
+          sellerId: userId,
+          moderationStatus: 'pending',
+        });
       }
 
       window.localStorage.setItem('mp_first_listing_done', 'true');

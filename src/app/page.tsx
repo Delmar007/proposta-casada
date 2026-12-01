@@ -24,6 +24,7 @@ import {
   BannerItem,
   fetchPersistedBanners,
 } from '@/lib/banners/banner-store';
+import { mergeWithClientVehicles } from '@/lib/vehicles/vehicle-client-store';
 
 export default function MarketplaceHomePage() {
   const [vehicles, setVehicles] = useState<PublicVehicle[]>([]);
@@ -90,7 +91,12 @@ export default function MarketplaceHomePage() {
   useEffect(() => {
     fetch('/api/vehicles', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => setVehicles(d.vehicles ?? []))
+      .then(async (d) => {
+        const merged = await mergeWithClientVehicles<PublicVehicle>(d.vehicles ?? [], {
+          onlyApproved: true,
+        });
+        setVehicles(merged);
+      })
       .finally(() => setLoading(false));
   }, []);
 
