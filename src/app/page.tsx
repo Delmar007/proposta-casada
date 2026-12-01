@@ -2,7 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Heart, Sparkles, Lock, Repeat, Filter, X, Plus } from 'lucide-react';
+import {
+  ShieldCheck,
+  Heart,
+  Sparkles,
+  Lock,
+  Repeat,
+  Filter,
+  X,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { useActiveUser } from '@/components/ActiveUserProvider';
 import { VehicleFeedBox } from '@/components/VehicleFeedBox';
@@ -21,7 +31,7 @@ export default function MarketplaceHomePage() {
 
   // Filtros laterais (coluna 1 de 4)
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
-  const [showBrandPicker, setShowBrandPicker] = useState(false);
+  const [brandMenuOpen, setBrandMenuOpen] = useState(false);
   const [minFipe, setMinFipe] = useState('');
   const [maxFipe, setMaxFipe] = useState('');
   const [minYear, setMinYear] = useState('');
@@ -253,7 +263,7 @@ export default function MarketplaceHomePage() {
 
   const clearSidebarFilters = () => {
     setSelectedBrands([]);
-    setShowBrandPicker(false);
+    setBrandMenuOpen(false);
     setMinFipe('');
     setMaxFipe('');
     setMinYear('');
@@ -464,10 +474,27 @@ export default function MarketplaceHomePage() {
           {/* COLUNA 1 (ESQUERDA): Caixa de Marcas com Logo + Caixa de Filtros */}
           <aside className="space-y-3 md:col-span-1">
             <div className="space-y-3 md:sticky md:top-[76px]">
-              {/* Caixa Separador por Marcas com Logo (estilo Make and model) */}
+              {/* Caixa Separador por Marcas com Logo (abre/recolhe com seta) */}
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="text-sm font-extrabold text-slate-900">Marca e modelo</span>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBrandMenuOpen((v) => !v)}
+                    className="flex flex-1 items-center justify-between gap-2 text-left"
+                    aria-expanded={brandMenuOpen}
+                  >
+                    <span className="text-sm font-extrabold text-slate-900">
+                      Marca e modelo
+                      {selectedBrands.length > 0 ? ` (${selectedBrands.length})` : ''}
+                    </span>
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 text-logo-purple transition hover:bg-uva-50">
+                      {brandMenuOpen ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </span>
+                  </button>
                   {selectedBrands.length > 0 && (
                     <button
                       type="button"
@@ -479,8 +506,9 @@ export default function MarketplaceHomePage() {
                   )}
                 </div>
 
-                {/* Lista de marcas com logo (selecionadas com borda escura + X; clique para filtrar) */}
-                <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+                {/* Lista vertical de marcas com logo (abre ao clicar na seta, recolhe ao clicar novamente) */}
+                {brandMenuOpen && (
+                <div className="mt-2.5 max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
                   {[
                     ...selectedBrands,
                     ...availableBrands.filter((b) => !selectedBrands.includes(b)),
@@ -532,6 +560,7 @@ export default function MarketplaceHomePage() {
                     );
                   })}
                 </div>
+                )}
               </div>
 
               {/* Caixa de Filtros Técnicos */}
