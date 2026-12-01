@@ -479,95 +479,59 @@ export default function MarketplaceHomePage() {
                   )}
                 </div>
 
-                {/* Marcas selecionadas (ou sugestões iniciais) */}
-                {selectedBrands.length > 0 ? (
-                  <div className="mb-2.5 space-y-2">
-                    {selectedBrands.map((brand) => {
-                      const models = Array.from(brandModelsMap.get(brand) ?? []);
-                      return (
-                        <div
-                          key={brand}
-                          className="flex items-center gap-2.5 rounded-2xl border border-slate-800/85 bg-white px-2.5 py-2 shadow-2xs"
-                        >
-                          <BrandLogo brand={brand} size={28} />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
-                              {brand}
-                            </p>
-                            <p className="truncate text-[10.5px] text-slate-500">
-                              {models.length > 0 ? models.join(', ') : 'Todos os modelos'}
-                            </p>
-                          </div>
+                {/* Lista de marcas com logo (selecionadas com borda escura + X; clique para filtrar) */}
+                <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+                  {[
+                    ...selectedBrands,
+                    ...availableBrands.filter((b) => !selectedBrands.includes(b)),
+                  ].map((brand) => {
+                    const isSel = selectedBrands.includes(brand);
+                    const models = Array.from(brandModelsMap.get(brand) ?? []);
+                    return (
+                      <div
+                        key={brand}
+                        onClick={() => toggleBrandFilter(brand)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleBrandFilter(brand);
+                          }
+                        }}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border bg-white px-2.5 py-2 transition ${
+                          isSel
+                            ? 'border-slate-800/85 shadow-2xs'
+                            : 'border-slate-200 hover:border-logo-purple/60 hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <BrandLogo brand={brand} size={28} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
+                            {brand}
+                          </p>
+                          <p className="truncate text-[10.5px] text-slate-500">
+                            {models.length > 0 ? models.join(', ') : 'Todos os modelos'}
+                          </p>
+                        </div>
+                        {isSel && (
                           <button
                             type="button"
-                            onClick={() => toggleBrandFilter(brand)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleBrandFilter(brand);
+                            }}
                             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white transition hover:bg-red-600"
                             title={`Remover ${brand}`}
                             aria-label={`Remover ${brand}`}
                           >
                             <X className="h-3 w-3" />
                           </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="mb-2.5 space-y-1.5">
-                    {availableBrands.slice(0, 3).map((brand) => {
-                      const models = Array.from(brandModelsMap.get(brand) ?? []);
-                      return (
-                        <button
-                          key={brand}
-                          type="button"
-                          onClick={() => toggleBrandFilter(brand)}
-                          className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-2.5 py-2 text-left transition hover:border-logo-purple/60 hover:bg-slate-50/70"
-                        >
-                          <BrandLogo brand={brand} size={28} />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-extrabold leading-tight text-slate-900">
-                              {brand}
-                            </p>
-                            <p className="truncate text-[10.5px] text-slate-500">
-                              {models.length > 0 ? models.join(', ') : 'Ver anúncios'}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowBrandPicker((v) => !v)}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-logo-purple py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-logo-purple-light"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{showBrandPicker ? 'Fechar marcas' : 'Adicionar marca'}</span>
-                </button>
-
-                {showBrandPicker && (
-                  <div className="mt-2.5 max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5">
-                    {availableBrands.map((brand) => {
-                      const isSel = selectedBrands.includes(brand);
-                      return (
-                        <button
-                          key={brand}
-                          type="button"
-                          onClick={() => toggleBrandFilter(brand)}
-                          className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs font-bold transition ${
-                            isSel
-                              ? 'bg-logo-purple text-white'
-                              : 'bg-white text-slate-800 hover:bg-uva-50 hover:text-logo-purple'
-                          }`}
-                        >
-                          <BrandLogo brand={brand} size={22} />
-                          <span className="truncate">{brand}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Caixa de Filtros Técnicos */}
