@@ -594,57 +594,9 @@ export default function MarketplaceHomePage() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4 md:items-start">
-          {/* COLUNA 1 (ESQUERDA): Botões Carro/Imóvel + Marca e Modelo + Filtros */}
+          {/* COLUNA 1 (ESQUERDA): Marca + Filtros */}
           <aside className="space-y-3 md:col-span-1">
             <div className="space-y-3 md:sticky md:top-[76px]">
-              {/* Botões Carro (verde quando ativo) e Imóvel (roxo quando ativo) acima de Marca e modelo */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarMode('vehicle');
-                    setActiveListingType('vehicle');
-                    if (
-                      activeCategory &&
-                      ['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
-                    ) {
-                      setActiveCategory(null);
-                      setActiveSubcategory(null);
-                    }
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
-                    sidebarMode === 'vehicle'
-                      ? 'bg-logo-green text-logo-purple-950 shadow-xs'
-                      : 'bg-transparent text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Car className="h-4 w-4" />
-                  <span>Carro</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarMode('property');
-                    setActiveListingType('property');
-                    if (
-                      activeCategory &&
-                      !['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
-                    ) {
-                      setActiveCategory(null);
-                      setActiveSubcategory(null);
-                    }
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
-                    sidebarMode === 'property'
-                      ? 'bg-logo-purple text-white shadow-xs'
-                      : 'bg-transparent text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Home className="h-4 w-4" />
-                  <span>Imóvel</span>
-                </button>
-              </div>
-
               {/* Caixa Separador por Marcas com Logo (somente quando em Carro) */}
               {sidebarMode === 'vehicle' && (
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
