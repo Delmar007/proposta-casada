@@ -46,13 +46,17 @@ export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
     'Reboque / Carretinha',
     'Trailer / Motorhome',
   ],
-  'Ônibus/Vans': [
-    'Van de Passageiros',
-    'Furgão',
+  Ônibus: [
     'Micro-ônibus',
     'Ônibus Rodoviário',
     'Ônibus Urbano',
     'Escolar / Executivo',
+  ],
+  Vans: [
+    'Van de Passageiros',
+    'Furgão',
+    'Van Executiva',
+    'Escolar',
   ],
   'Triciclos/Quadriciclos/UTVs': [
     'Triciclo',

@@ -30,7 +30,8 @@ const VEHICLE_CATEGORIES = [
   'Motos',
   'Caminhões',
   'Rebocáveis',
-  'Ônibus/Vans',
+  'Ônibus',
+  'Vans',
   'Triciclos/Quadriciclos/UTVs',
   'Náutica',
   'Tratores',
@@ -248,7 +249,7 @@ export default function AnunciarPage() {
   const fipeVehicleType: 'cars' | 'motorcycles' | 'trucks' =
     category === 'Motos'
       ? 'motorcycles'
-      : category === 'Caminhões' || category === 'Ônibus/Vans'
+      : category === 'Caminhões' || category === 'Ônibus'
         ? 'trucks'
         : 'cars';
 
@@ -670,30 +671,21 @@ export default function AnunciarPage() {
       </Link>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-uva-700 text-white">
-              {isProperty ? <Building2 className="h-5 w-5" /> : <Car className="h-5 w-5" />}
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
-                Cadastrar Anúncio para Venda ou Permuta
-              </h1>
-            </div>
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 pb-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-uva-700 text-white">
+            {isProperty ? <Building2 className="h-5 w-5" /> : <Car className="h-5 w-5" />}
           </div>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-uva-50 px-3 py-1 text-sm font-semibold text-uva-800">
-            <ShieldCheck className="h-4 w-4 text-uva-700" />
-            Dados Pessoais Protegidos
-          </span>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+            Cadastro de Bem
+          </h1>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
-          {/* 1. Categorias + Menu vertical de subcategorias abaixo */}
+          {/* 1- Categorias + Menu vertical de subcategorias abaixo */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="block text-sm font-extrabold uppercase tracking-wider sm:text-[15px] text-slate-700">
-                1. Categoria do Anúncio
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 sm:text-[15px]">
+                1- Categorias
               </label>
               <button
                 type="button"
@@ -705,7 +697,7 @@ export default function AnunciarPage() {
                   : `Subcategoria de ${category}: Selecione`}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-6">
               {ALL_CATEGORIES.map((cat) => {
                 const selected = category === cat;
                 const isPropCat = (PROPERTY_CATEGORIES as readonly string[]).includes(cat);
@@ -715,10 +707,10 @@ export default function AnunciarPage() {
                     key={cat}
                     type="button"
                     onClick={() => handleCategoryChange(cat)}
-                    className={`rounded-xl border py-2.5 font-bold transition ${
+                    className={`rounded-xl border py-2 font-bold transition ${
                       isLongLabel
-                        ? 'px-1.5 text-[11px] sm:text-[12px]'
-                        : 'px-3 text-sm sm:text-[15px]'
+                        ? 'px-1 text-[10px] leading-tight'
+                        : 'px-2 text-xs sm:text-[13px]'
                     } ${
                       isPropCat
                         ? selected
