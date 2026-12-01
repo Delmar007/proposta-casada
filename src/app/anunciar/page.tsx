@@ -1077,7 +1077,6 @@ export default function AnunciarPage() {
                       <Sparkles className="h-4 w-4 text-logo-purple" />
                       <span className="text-sm font-extrabold uppercase tracking-wider sm:text-[15px] text-logo-purple">
                         API Tabela FIPE
-                        <span className="hidden sm:inline"> — Marca, Modelo, Versão, Motor, Combustível e Anos</span>
                       </span>
                     </div>
                     {fipePrice && (
@@ -1090,10 +1089,8 @@ export default function AnunciarPage() {
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
                     <div>
-                      <label className="mb-1.5 block text-[15px] font-semibold text-slate-800">
-                        Marca<span className="hidden sm:inline"> (Tabela FIPE — {fipeBrands.length} marcas)</span>
-                      </label>
                       <select
+                        aria-label="Selecione a marca"
                         value={selectedFipeBrandCode}
                         onChange={(e) => handleFipeBrandChange(e.target.value)}
                         className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-base font-semibold text-slate-900 sm:text-[15px]"
@@ -1108,10 +1105,8 @@ export default function AnunciarPage() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="mb-1.5 block text-[15px] font-semibold text-slate-800">
-                        Modelo, Versão, Motor e Combustível (FIPE)
-                      </label>
                       <select
+                        aria-label="Selecione modelo, versão, motor e combustível"
                         value={selectedFipeModelCode}
                         onChange={(e) => handleFipeModelChange(e.target.value)}
                         disabled={!selectedFipeBrandCode || loadingFipe}
