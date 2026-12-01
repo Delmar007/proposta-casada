@@ -735,7 +735,9 @@ export function Navbar() {
             className={`min-w-0 flex-1 py-0.5 ${
               activeCategory === 'Carros'
                 ? 'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-11 md:gap-1.5 md:overflow-visible'
-                : 'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+                : activeCategory === 'Residências'
+                  ? 'flex items-stretch gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-10 md:gap-1.5 md:overflow-visible'
+                  : 'flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
             }`}
           >
             {activeCategory && CATEGORY_SUBCATEGORIES[activeCategory] ? (
@@ -749,8 +751,12 @@ export function Navbar() {
                       setActiveSubcategory(isSubSelected ? null : sub);
                       if (pathname !== '/') router.push('/');
                     }}
-                    className={`flex shrink-0 flex-col items-center justify-center rounded-xl bg-white px-2 py-1.5 transition ${
-                      activeCategory === 'Carros' ? 'md:w-full md:px-1' : ''
+                    className={`flex shrink-0 flex-col items-center rounded-xl bg-white px-2 transition ${
+                      activeCategory === 'Carros'
+                        ? 'justify-center py-1.5 md:w-full md:px-1'
+                        : activeCategory === 'Residências'
+                          ? 'h-[62px] justify-start pt-1.5 pb-1 md:w-full md:px-1'
+                          : 'justify-center py-1.5'
                     } ${
                       isSubSelected
                         ? 'border-2 border-logo-purple shadow-xs'
@@ -760,12 +766,12 @@ export function Navbar() {
                     <SubcategoryIllustration
                       category={activeCategory}
                       subcategory={sub}
-                      className="h-7 w-12"
+                      className="h-7 w-12 shrink-0"
                     />
                     <span
-                      className={`mt-0.5 text-center text-[10px] leading-[1.1] ${
+                      className={`mt-0.5 flex items-center justify-center text-center text-[10px] leading-[1.1] ${
                         activeCategory === 'Residências'
-                          ? 'max-w-[68px] whitespace-normal line-clamp-2'
+                          ? 'h-[22px] max-w-[72px] whitespace-normal line-clamp-2'
                           : activeCategory === 'Carros'
                             ? 'w-full truncate whitespace-nowrap md:text-[9.5px]'
                             : 'whitespace-nowrap'
