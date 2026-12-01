@@ -289,10 +289,10 @@ export function Navbar() {
           />
         </Link>
 
-        {/* BARRA DE BUSCA CENTRAL — expandida 20 px para o lado esquerdo */}
+        {/* BARRA DE BUSCA CENTRAL — distância de 25 px da logo */}
         <form
           onSubmit={handleSearchSubmit}
-          className="order-3 flex w-full flex-1 items-center sm:order-2 sm:ml-0 sm:w-auto"
+          className="order-3 flex w-full flex-1 items-center sm:order-2 sm:ml-[25px] sm:w-auto"
         >
           <div className="relative flex w-full items-center">
             <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-logo-purple" />
@@ -315,6 +315,60 @@ export function Navbar() {
             )}
           </div>
         </form>
+
+        {/* CAIXA DE FILTRO CARRO (VERDE) E IMÓVEL (ROXO) ENTRE A BUSCA E A ENGRENAGEM */}
+        <div className="order-4 flex w-full justify-center sm:order-3 sm:ml-3 sm:w-auto">
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-[#f3f4f6] p-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveListingType('vehicle');
+                setActiveDealType(null);
+                if (
+                  activeCategory &&
+                  ['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
+                ) {
+                  setActiveCategory(null);
+                  setActiveSubcategory(null);
+                }
+                if (pathname !== '/') router.push('/');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                activeListingType !== 'property'
+                  ? 'bg-logo-green text-logo-purple-950 shadow-xs'
+                  : 'bg-transparent text-slate-600 hover:bg-white/70'
+              }`}
+              title="Filtrar Carros e Veículos"
+            >
+              <Car className="h-3.5 w-3.5" />
+              <span>Carro</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveListingType('property');
+                setActiveDealType(null);
+                if (
+                  activeCategory &&
+                  !['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
+                ) {
+                  setActiveCategory(null);
+                  setActiveSubcategory(null);
+                }
+                if (pathname !== '/') router.push('/');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                activeListingType === 'property'
+                  ? 'bg-logo-purple text-white shadow-xs'
+                  : 'bg-transparent text-slate-600 hover:bg-white/70'
+              }`}
+              title="Filtrar Imóveis"
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span>Imóvel</span>
+            </button>
+          </div>
+        </div>
 
         {/* LADO DIREITO — Botões com sombra suave (roxo) + Perfil/Login à direita */}
         <div className="order-2 flex shrink-0 items-center gap-2 sm:order-4 sm:ml-4">

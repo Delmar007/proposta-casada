@@ -63,18 +63,29 @@ export default function MarketplaceHomePage() {
     feedViewMode,
     setActiveCategory,
     setActiveSubcategory,
+    setActiveListingType,
     clearAllFilters,
   } = useActiveUser();
 
-  // Regra de sincronização entre Categorias (barra superior) e Filtros (Carro x Imóvel)
+  // Regra de sincronização entre Cabeçalho (Carro/Imóvel), Categorias e Filtros laterais
+  useEffect(() => {
+    if (activeListingType === 'property') {
+      setSidebarMode('property');
+    } else if (activeListingType === 'vehicle') {
+      setSidebarMode('vehicle');
+    }
+  }, [activeListingType]);
+
   useEffect(() => {
     if (!activeCategory) return;
     if (['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)) {
       setSidebarMode('property');
+      setActiveListingType('property');
     } else {
       setSidebarMode('vehicle');
+      setActiveListingType('vehicle');
     }
-  }, [activeCategory]);
+  }, [activeCategory, setActiveListingType]);
 
   useEffect(() => {
     fetch('/api/vehicles', { cache: 'no-store' })
@@ -586,6 +597,7 @@ export default function MarketplaceHomePage() {
                   type="button"
                   onClick={() => {
                     setSidebarMode('vehicle');
+                    setActiveListingType('vehicle');
                     if (
                       activeCategory &&
                       ['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
@@ -607,6 +619,7 @@ export default function MarketplaceHomePage() {
                   type="button"
                   onClick={() => {
                     setSidebarMode('property');
+                    setActiveListingType('property');
                     if (
                       activeCategory &&
                       !['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
