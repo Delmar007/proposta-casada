@@ -431,9 +431,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="flex items-center justify-center bg-logo-green px-2 text-center text-[11.5px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                      className="flex items-center justify-center bg-logo-green px-2 text-center text-[10.5px] font-extrabold uppercase tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
                     >
-                      {submitting ? 'Salvando...' : 'Salvar proposta'}
+                      {submitting ? 'SALVANDO...' : 'SALVAR PROPOSTA'}
                     </button>
                     <Link
                       href={`/vehicles/${vehicle.id}?modality=trade_in_plus_cash`}
@@ -443,9 +443,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                           openAuthModal();
                         }
                       }}
-                      className="flex items-center justify-center bg-logo-purple px-2 text-center text-[11.5px] font-extrabold text-white transition hover:bg-logo-purple-light"
+                      className="flex items-center justify-center bg-logo-purple px-2 text-center text-[10.5px] font-extrabold uppercase tracking-tight text-white transition hover:bg-logo-purple-light"
                     >
-                      Propor permuta
+                      PROPOR PERMUTA
                     </Link>
                   </div>
 
@@ -676,9 +676,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex items-center justify-center bg-logo-green px-1.5 text-center text-[11px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                    className="flex items-center justify-center bg-logo-green px-1 text-center text-[10px] font-extrabold uppercase leading-tight tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
                   >
-                    {submitting ? 'Salvando...' : 'Salvar proposta'}
+                    {submitting ? 'SALVANDO...' : 'SALVAR PROPOSTA'}
                   </button>
                   <Link
                     href={`/vehicles/${vehicle.id}?modality=trade_in_plus_cash`}
@@ -688,9 +688,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                         openAuthModal();
                       }
                     }}
-                    className="flex items-center justify-center bg-logo-purple px-1.5 text-center text-[11px] font-extrabold text-white transition hover:bg-logo-purple-light"
+                    className="flex items-center justify-center bg-logo-purple px-1 text-center text-[10px] font-extrabold uppercase leading-tight tracking-tight text-white transition hover:bg-logo-purple-light"
                   >
-                    Propor permuta
+                    PROPOR PERMUTA
                   </Link>
                 </div>
 
