@@ -61,8 +61,20 @@ export default function MarketplaceHomePage() {
     activeUf,
     activeCity,
     feedViewMode,
+    setActiveCategory,
+    setActiveSubcategory,
     clearAllFilters,
   } = useActiveUser();
+
+  // Regra de sincronização entre Categorias (barra superior) e Filtros (Carro x Imóvel)
+  useEffect(() => {
+    if (!activeCategory) return;
+    if (['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)) {
+      setSidebarMode('property');
+    } else {
+      setSidebarMode('vehicle');
+    }
+  }, [activeCategory]);
 
   useEffect(() => {
     fetch('/api/vehicles', { cache: 'no-store' })
@@ -538,7 +550,16 @@ export default function MarketplaceHomePage() {
               <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
                 <button
                   type="button"
-                  onClick={() => setSidebarMode('vehicle')}
+                  onClick={() => {
+                    setSidebarMode('vehicle');
+                    if (
+                      activeCategory &&
+                      ['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
+                    ) {
+                      setActiveCategory(null);
+                      setActiveSubcategory(null);
+                    }
+                  }}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     sidebarMode === 'vehicle'
                       ? 'bg-logo-green text-logo-purple-950 shadow-xs'
@@ -550,7 +571,16 @@ export default function MarketplaceHomePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSidebarMode('property')}
+                  onClick={() => {
+                    setSidebarMode('property');
+                    if (
+                      activeCategory &&
+                      !['Residências', 'Comerciais', 'Rurais'].includes(activeCategory)
+                    ) {
+                      setActiveCategory(null);
+                      setActiveSubcategory(null);
+                    }
+                  }}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     sidebarMode === 'property'
                       ? 'bg-logo-purple text-white shadow-xs'
