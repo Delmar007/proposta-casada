@@ -619,8 +619,10 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                 <Flame className="h-3 w-3 text-logo-green" />
                 <span>{formatCompactBRL(vehicle.fipePrice)}</span>
               </button>
-              <p className="text-right text-[11px] font-black uppercase leading-tight tracking-wide text-logo-purple">
-                FAÇA A SUA PROPOSTA
+              <p className="ml-auto text-center text-[11px] font-black uppercase leading-tight tracking-wide text-logo-purple">
+                FAÇA A SUA
+                <br />
+                PROPOSTA
               </p>
             </div>
             <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 rounded-2xl bg-[#f3f4f6] p-1.5">
