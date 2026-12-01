@@ -12,6 +12,8 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  Car,
+  Home,
 } from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { useActiveUser } from '@/components/ActiveUserProvider';
@@ -29,9 +31,11 @@ export default function MarketplaceHomePage() {
   const [customBanners, setCustomBanners] = useState<BannerItem[]>([]);
   const [bannerIndex, setBannerIndex] = useState(0);
 
-  // Filtros laterais (coluna 1 de 4)
+  // Filtros laterais (coluna 1 de 4) — abre sempre em Carros
+  const [sidebarMode, setSidebarMode] = useState<'vehicle' | 'property'>('vehicle');
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
+  const [vehicleDealFilter, setVehicleDealFilter] = useState('');
   const [minFipe, setMinFipe] = useState('');
   const [maxFipe, setMaxFipe] = useState('');
   const [minYear, setMinYear] = useState('');
@@ -39,6 +43,13 @@ export default function MarketplaceHomePage() {
   const [maxKm, setMaxKm] = useState('');
   const [fuelFilter, setFuelFilter] = useState('');
   const [transmissionFilter, setTransmissionFilter] = useState('');
+
+  // Filtros específicos de Imóveis
+  const [propertyCategoryFilter, setPropertyCategoryFilter] = useState('');
+  const [propertyDealFilter, setPropertyDealFilter] = useState('');
+  const [minAreaM2, setMinAreaM2] = useState('');
+  const [minBedrooms, setMinBedrooms] = useState('');
+  const [minParking, setMinParking] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const {
     searchQuery,
@@ -154,24 +165,53 @@ export default function MarketplaceHomePage() {
         }
       }
 
-      if (
-        selectedBrands.length > 0 &&
-        !selectedBrands.some((b) => normalizeText(b) === normalizeText(v.brand))
-      ) {
+      if (sidebarMode === 'property' && itemListingType !== 'property') {
         return false;
       }
+
+      if (sidebarMode === 'property') {
+        if (
+          propertyCategoryFilter &&
+          normalizeText(itemCategory) !== normalizeText(propertyCategoryFilter)
+        ) {
+          return false;
+        }
+        if (
+          propertyDealFilter &&
+          !(v.dealTypes ?? []).includes(propertyDealFilter as never)
+        ) {
+          return false;
+        }
+        if (minAreaM2 && (v.totalAreaM2 ?? v.mileage ?? 0) < Number(minAreaM2)) return false;
+        if (minBedrooms && (v.bedrooms ?? 0) < Number(minBedrooms)) return false;
+        if (minParking && (v.parkingSpaces ?? 0) < Number(minParking)) return false;
+      } else {
+        if (
+          vehicleDealFilter &&
+          !(v.dealTypes ?? []).includes(vehicleDealFilter as never)
+        ) {
+          return false;
+        }
+        if (
+          selectedBrands.length > 0 &&
+          !selectedBrands.some((b) => normalizeText(b) === normalizeText(v.brand))
+        ) {
+          return false;
+        }
+        if (minYear && v.manufactureYear < Number(minYear)) return false;
+        if (maxYear && v.manufactureYear > Number(maxYear)) return false;
+        if (maxKm && v.mileage > Number(maxKm)) return false;
+        if (fuelFilter && !normalizeText(v.fuel).includes(normalizeText(fuelFilter))) return false;
+        if (
+          transmissionFilter &&
+          !normalizeText(v.transmission).includes(normalizeText(transmissionFilter))
+        ) {
+          return false;
+        }
+      }
+
       if (minFipe && v.fipePrice < Number(minFipe)) return false;
       if (maxFipe && v.fipePrice > Number(maxFipe)) return false;
-      if (minYear && v.manufactureYear < Number(minYear)) return false;
-      if (maxYear && v.manufactureYear > Number(maxYear)) return false;
-      if (maxKm && v.mileage > Number(maxKm)) return false;
-      if (fuelFilter && !normalizeText(v.fuel).includes(normalizeText(fuelFilter))) return false;
-      if (
-        transmissionFilter &&
-        !normalizeText(v.transmission).includes(normalizeText(transmissionFilter))
-      ) {
-        return false;
-      }
 
       const q = normalizeText(searchQuery.trim());
       if (q) {
@@ -204,7 +244,14 @@ export default function MarketplaceHomePage() {
     activeDealType,
     activeUf,
     activeCity,
+    sidebarMode,
     selectedBrands,
+    vehicleDealFilter,
+    propertyCategoryFilter,
+    propertyDealFilter,
+    minAreaM2,
+    minBedrooms,
+    minParking,
     minFipe,
     maxFipe,
     minYear,
@@ -251,7 +298,14 @@ export default function MarketplaceHomePage() {
   };
 
   const hasSidebarFilter = Boolean(
-    selectedBrands.length > 0 ||
+    sidebarMode === 'property' ||
+      selectedBrands.length > 0 ||
+      vehicleDealFilter ||
+      propertyCategoryFilter ||
+      propertyDealFilter ||
+      minAreaM2 ||
+      minBedrooms ||
+      minParking ||
       minFipe ||
       maxFipe ||
       minYear ||
@@ -264,6 +318,12 @@ export default function MarketplaceHomePage() {
   const clearSidebarFilters = () => {
     setSelectedBrands([]);
     setBrandMenuOpen(false);
+    setVehicleDealFilter('');
+    setPropertyCategoryFilter('');
+    setPropertyDealFilter('');
+    setMinAreaM2('');
+    setMinBedrooms('');
+    setMinParking('');
     setMinFipe('');
     setMaxFipe('');
     setMinYear('');
@@ -471,10 +531,39 @@ export default function MarketplaceHomePage() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4 md:items-start">
-          {/* COLUNA 1 (ESQUERDA): Caixa de Marcas com Logo + Caixa de Filtros */}
+          {/* COLUNA 1 (ESQUERDA): Botões Carro/Imóvel + Marca e Modelo + Filtros */}
           <aside className="space-y-3 md:col-span-1">
             <div className="space-y-3 md:sticky md:top-[76px]">
-              {/* Caixa Separador por Marcas com Logo (abre/recolhe com seta) */}
+              {/* Botões Carro (verde quando ativo) e Imóvel (roxo quando ativo) acima de Marca e modelo */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setSidebarMode('vehicle')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
+                    sidebarMode === 'vehicle'
+                      ? 'bg-logo-green text-logo-purple-950 shadow-xs'
+                      : 'bg-transparent text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Car className="h-4 w-4" />
+                  <span>Carro</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarMode('property')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
+                    sidebarMode === 'property'
+                      ? 'bg-logo-purple text-white shadow-xs'
+                      : 'bg-transparent text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Home className="h-4 w-4" />
+                  <span>Imóvel</span>
+                </button>
+              </div>
+
+              {/* Caixa Separador por Marcas com Logo (somente quando em Carro) */}
+              {sidebarMode === 'vehicle' && (
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -562,135 +651,265 @@ export default function MarketplaceHomePage() {
                 </div>
                 )}
               </div>
+              )}
 
-              {/* Caixa de Filtros Técnicos */}
+              {/* Caixa de Filtros Técnicos (Carro ou Imóvel) */}
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen((v) => !v)}
-                className="flex w-full items-center justify-between md:cursor-default"
-              >
-                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-logo-purple">
-                  <Filter className="h-4 w-4" />
-                  Filtros
-                </span>
-                <span className="text-[11px] font-bold text-slate-500 md:hidden">
-                  {mobileFiltersOpen ? 'Ocultar' : 'Abrir'}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen((v) => !v)}
+                  className="flex w-full items-center justify-between md:cursor-default"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-logo-purple">
+                    <Filter className="h-4 w-4" />
+                    {sidebarMode === 'property' ? 'Filtros de Imóvel' : 'Filtros de Carro'}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-500 md:hidden">
+                    {mobileFiltersOpen ? 'Ocultar' : 'Abrir'}
+                  </span>
+                </button>
 
-              <div className={`${mobileFiltersOpen ? 'mt-3 block' : 'hidden'} space-y-3 md:mt-3 md:block`}>
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                    Preço FIPE (R$)
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      type="number"
-                      min={0}
-                      value={minFipe}
-                      onChange={(e) => setMinFipe(e.target.value)}
-                      placeholder="Mín."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={maxFipe}
-                      onChange={(e) => setMaxFipe(e.target.value)}
-                      placeholder="Máx."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                <div className={`${mobileFiltersOpen ? 'mt-3 block' : 'hidden'} space-y-3 md:mt-3 md:block`}>
+                  {sidebarMode === 'property' ? (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Categoria do Imóvel
+                        </label>
+                        <select
+                          value={propertyCategoryFilter}
+                          onChange={(e) => setPropertyCategoryFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        >
+                          <option value="">Todas</option>
+                          <option value="Residências">Residências</option>
+                          <option value="Comerciais">Comerciais</option>
+                          <option value="Rurais">Rurais</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Tipo de Negócio
+                        </label>
+                        <select
+                          value={propertyDealFilter}
+                          onChange={(e) => setPropertyDealFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        >
+                          <option value="">Todos</option>
+                          <option value="no_dinheiro">No dinheiro</option>
+                          <option value="imovel_menor_valor">Imóvel de menor valor</option>
+                          <option value="imovel_maior_valor">Imóvel de maior valor</option>
+                          <option value="imovel_mesmo_preco">Imóvel do mesmo preço</option>
+                          <option value="carro_mais_dinheiro">Carro + dinheiro</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Valor do Imóvel (R$)
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            value={minFipe}
+                            onChange={(e) => setMinFipe(e.target.value)}
+                            placeholder="Mín."
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={maxFipe}
+                            onChange={(e) => setMaxFipe(e.target.value)}
+                            placeholder="Máx."
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Área mínima (m²)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={minAreaM2}
+                          onChange={(e) => setMinAreaM2(e.target.value)}
+                          placeholder="Ex.: 100"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                            Quartos
+                          </label>
+                          <select
+                            value={minBedrooms}
+                            onChange={(e) => setMinBedrooms(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          >
+                            <option value="">Todos</option>
+                            <option value="1">1+</option>
+                            <option value="2">2+</option>
+                            <option value="3">3+</option>
+                            <option value="4">4+</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                            Vagas
+                          </label>
+                          <select
+                            value={minParking}
+                            onChange={(e) => setMinParking(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          >
+                            <option value="">Todas</option>
+                            <option value="1">1+</option>
+                            <option value="2">2+</option>
+                            <option value="3">3+</option>
+                          </select>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Tipo de Negócio
+                        </label>
+                        <select
+                          value={vehicleDealFilter}
+                          onChange={(e) => setVehicleDealFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        >
+                          <option value="">Todos</option>
+                          <option value="no_dinheiro">No dinheiro</option>
+                          <option value="menor_valor">Aceita carro de menor valor</option>
+                          <option value="maior_valor">Aceita carro de maior valor</option>
+                          <option value="troca_na_orelha">Aceita troca na orelha</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Preço FIPE (R$)
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            value={minFipe}
+                            onChange={(e) => setMinFipe(e.target.value)}
+                            placeholder="Mín."
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={maxFipe}
+                            onChange={(e) => setMaxFipe(e.target.value)}
+                            placeholder="Máx."
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Ano
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            min={1950}
+                            max={2030}
+                            value={minYear}
+                            onChange={(e) => setMinYear(e.target.value)}
+                            placeholder="De"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={1950}
+                            max={2030}
+                            value={maxYear}
+                            onChange={(e) => setMaxYear(e.target.value)}
+                            placeholder="Até"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          KM máxima
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={maxKm}
+                          onChange={(e) => setMaxKm(e.target.value)}
+                          placeholder="Ex.: 80000"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Combustível
+                        </label>
+                        <select
+                          value={fuelFilter}
+                          onChange={(e) => setFuelFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        >
+                          <option value="">Todos</option>
+                          <option value="Flex">Flex</option>
+                          <option value="Gasolina">Gasolina</option>
+                          <option value="Diesel">Diesel</option>
+                          <option value="Híbrido">Híbrido</option>
+                          <option value="Elétrico">Elétrico</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Câmbio
+                        </label>
+                        <select
+                          value={transmissionFilter}
+                          onChange={(e) => setTransmissionFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                        >
+                          <option value="">Todos</option>
+                          <option value="Automático">Automático</option>
+                          <option value="Manual">Manual</option>
+                          <option value="CVT">CVT</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  {(hasSidebarFilter || hasActiveFilter) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearAllFilters();
+                        clearSidebarFilters();
+                      }}
+                      className="w-full rounded-xl bg-slate-100 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
+                    >
+                      Limpar filtros
+                    </button>
+                  )}
                 </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                    Ano
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      type="number"
-                      min={1950}
-                      max={2030}
-                      value={minYear}
-                      onChange={(e) => setMinYear(e.target.value)}
-                      placeholder="De"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={1950}
-                      max={2030}
-                      value={maxYear}
-                      onChange={(e) => setMaxYear(e.target.value)}
-                      placeholder="Até"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                    KM máxima
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={maxKm}
-                    onChange={(e) => setMaxKm(e.target.value)}
-                    placeholder="Ex.: 80000"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                    Combustível
-                  </label>
-                  <select
-                    value={fuelFilter}
-                    onChange={(e) => setFuelFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                  >
-                    <option value="">Todos</option>
-                    <option value="Flex">Flex</option>
-                    <option value="Gasolina">Gasolina</option>
-                    <option value="Diesel">Diesel</option>
-                    <option value="Híbrido">Híbrido</option>
-                    <option value="Elétrico">Elétrico</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                    Câmbio
-                  </label>
-                  <select
-                    value={transmissionFilter}
-                    onChange={(e) => setTransmissionFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                  >
-                    <option value="">Todos</option>
-                    <option value="Automático">Automático</option>
-                    <option value="Manual">Manual</option>
-                    <option value="CVT">CVT</option>
-                  </select>
-                </div>
-
-                {(hasSidebarFilter || hasActiveFilter) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearAllFilters();
-                      clearSidebarFilters();
-                    }}
-                    className="w-full rounded-xl bg-slate-100 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
-                  >
-                    Limpar filtros
-                  </button>
-                )}
-              </div>
               </div>
             </div>
           </aside>
