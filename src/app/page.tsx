@@ -17,6 +17,16 @@ export default function MarketplaceHomePage() {
   const [loading, setLoading] = useState(true);
   const [customBanners, setCustomBanners] = useState<BannerItem[]>([]);
   const [bannerIndex, setBannerIndex] = useState(0);
+
+  // Filtros laterais (coluna 1 de 4)
+  const [minFipe, setMinFipe] = useState('');
+  const [maxFipe, setMaxFipe] = useState('');
+  const [minYear, setMinYear] = useState('');
+  const [maxYear, setMaxYear] = useState('');
+  const [maxKm, setMaxKm] = useState('');
+  const [fuelFilter, setFuelFilter] = useState('');
+  const [transmissionFilter, setTransmissionFilter] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const {
     searchQuery,
     favorites,
@@ -131,6 +141,19 @@ export default function MarketplaceHomePage() {
         }
       }
 
+      if (minFipe && v.fipePrice < Number(minFipe)) return false;
+      if (maxFipe && v.fipePrice > Number(maxFipe)) return false;
+      if (minYear && v.manufactureYear < Number(minYear)) return false;
+      if (maxYear && v.manufactureYear > Number(maxYear)) return false;
+      if (maxKm && v.mileage > Number(maxKm)) return false;
+      if (fuelFilter && !normalizeText(v.fuel).includes(normalizeText(fuelFilter))) return false;
+      if (
+        transmissionFilter &&
+        !normalizeText(v.transmission).includes(normalizeText(transmissionFilter))
+      ) {
+        return false;
+      }
+
       const q = normalizeText(searchQuery.trim());
       if (q) {
         const searchable = normalizeText(
@@ -153,7 +176,37 @@ export default function MarketplaceHomePage() {
 
       return true;
     });
-  }, [vehicles, searchQuery, activeCategory, activeSubcategory, activeListingType, activeDealType, activeUf, activeCity]);
+  }, [
+    vehicles,
+    searchQuery,
+    activeCategory,
+    activeSubcategory,
+    activeListingType,
+    activeDealType,
+    activeUf,
+    activeCity,
+    minFipe,
+    maxFipe,
+    minYear,
+    maxYear,
+    maxKm,
+    fuelFilter,
+    transmissionFilter,
+  ]);
+
+  const hasSidebarFilter = Boolean(
+    minFipe || maxFipe || minYear || maxYear || maxKm || fuelFilter || transmissionFilter
+  );
+
+  const clearSidebarFilters = () => {
+    setMinFipe('');
+    setMaxFipe('');
+    setMinYear('');
+    setMaxYear('');
+    setMaxKm('');
+    setFuelFilter('');
+    setTransmissionFilter('');
+  };
 
   const hasActiveFilter = Boolean(
     activeCategory ||
@@ -162,7 +215,8 @@ export default function MarketplaceHomePage() {
       activeDealType ||
       activeUf ||
       activeCity ||
-      searchQuery.trim()
+      searchQuery.trim() ||
+      hasSidebarFilter
   );
 
   const activeBanner = customBanners.length > 0 ? customBanners[bannerIndex % customBanners.length] : null;
@@ -296,11 +350,12 @@ export default function MarketplaceHomePage() {
       ))}
 
       {/* =====================================================================
-          FEED DE VEÍCULOS — Desktop: 1024 x 400 px (3 partes horizontais)
-                             Mobile: 9:16 vertical (padrão smartphone)
-                             Distância de 5px abaixo do banner
+          FEED DE VEÍCULOS — 4 colunas no desktop:
+          Coluna 1 (esquerda): Caixa de Filtro
+          Colunas 2-4 (direita): Anúncios horizontais ou 2 colunas verticais
+          Mobile: Apenas visualização vertical (1 coluna)
          ===================================================================== */}
-      <section className="mt-[5px]">
+      <section className="mt-2">
         {hasActiveFilter && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-logo-purple/20 bg-white px-4 py-2.5 shadow-2xs">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -338,7 +393,10 @@ export default function MarketplaceHomePage() {
 
             <button
               type="button"
-              onClick={clearAllFilters}
+              onClick={() => {
+                clearAllFilters();
+                clearSidebarFilters();
+              }}
               className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <X className="h-3.5 w-3.5" />
@@ -347,37 +405,174 @@ export default function MarketplaceHomePage() {
           </div>
         )}
 
-        {loading ? (
-          <div className="space-y-5">
-            {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4 md:items-start">
+          {/* COLUNA 1 (ESQUERDA): Caixa de Filtros */}
+          <aside className="md:col-span-1">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm md:sticky md:top-[76px]">
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className="flex w-full items-center justify-between md:cursor-default"
+              >
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-logo-purple">
+                  <Filter className="h-4 w-4" />
+                  Filtros
+                </span>
+                <span className="text-[11px] font-bold text-slate-500 md:hidden">
+                  {mobileFiltersOpen ? 'Ocultar' : 'Abrir'}
+                </span>
+              </button>
+
+              <div className={`${mobileFiltersOpen ? 'mt-3 block' : 'hidden'} space-y-3 md:mt-3 md:block`}>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    Preço FIPE (R$)
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      value={minFipe}
+                      onChange={(e) => setMinFipe(e.target.value)}
+                      placeholder="Mín."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={maxFipe}
+                      onChange={(e) => setMaxFipe(e.target.value)}
+                      placeholder="Máx."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    Ano
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="number"
+                      min={1950}
+                      max={2030}
+                      value={minYear}
+                      onChange={(e) => setMinYear(e.target.value)}
+                      placeholder="De"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={1950}
+                      max={2030}
+                      value={maxYear}
+                      onChange={(e) => setMaxYear(e.target.value)}
+                      placeholder="Até"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    KM máxima
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={maxKm}
+                    onChange={(e) => setMaxKm(e.target.value)}
+                    placeholder="Ex.: 80000"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    Combustível
+                  </label>
+                  <select
+                    value={fuelFilter}
+                    onChange={(e) => setFuelFilter(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                  >
+                    <option value="">Todos</option>
+                    <option value="Flex">Flex</option>
+                    <option value="Gasolina">Gasolina</option>
+                    <option value="Diesel">Diesel</option>
+                    <option value="Híbrido">Híbrido</option>
+                    <option value="Elétrico">Elétrico</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                    Câmbio
+                  </label>
+                  <select
+                    value={transmissionFilter}
+                    onChange={(e) => setTransmissionFilter(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                  >
+                    <option value="">Todos</option>
+                    <option value="Automático">Automático</option>
+                    <option value="Manual">Manual</option>
+                    <option value="CVT">CVT</option>
+                  </select>
+                </div>
+
+                {(hasSidebarFilter || hasActiveFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearAllFilters();
+                      clearSidebarFilters();
+                    }}
+                    className="w-full rounded-xl bg-slate-100 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {/* COLUNAS 2, 3 E 4 (DIREITA): Anúncios horizontais ou 2 colunas verticais */}
+          <div className="md:col-span-3">
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="mx-auto w-full max-w-[380px] aspect-[9/16] animate-pulse rounded-2xl border border-slate-200 bg-white md:max-w-none md:aspect-auto md:h-[260px]"
+                  />
+                ))}
+              </div>
+            ) : filteredVehicles.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <p className="text-sm font-bold text-slate-800">
+                  Nenhum anúncio encontrado para os filtros selecionados.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Ajuste ou limpe os filtros para visualizar todos os anúncios disponíveis.
+                </p>
+              </div>
+            ) : (
               <div
-                key={i}
-                className="mx-auto w-full max-w-[400px] aspect-[9/16] animate-pulse rounded-2xl border border-slate-200 bg-white md:max-w-[1024px] md:aspect-auto md:h-[320px]"
-              />
-            ))}
+                className={
+                  feedViewMode === 'vertical'
+                    ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+                    : 'space-y-4'
+                }
+              >
+                {filteredVehicles.map((v) => (
+                  <VehicleFeedBox key={v.id} vehicle={v} viewMode={feedViewMode} />
+                ))}
+              </div>
+            )}
           </div>
-        ) : filteredVehicles.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-            <p className="text-sm font-bold text-slate-800">
-              Nenhum veículo encontrado para &ldquo;{searchQuery}&rdquo;
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Limpe o filtro na barra de busca superior para visualizar todos os anúncios.
-            </p>
-          </div>
-        ) : (
-          <div
-            className={
-              feedViewMode === 'vertical'
-                ? 'grid grid-cols-1 gap-4 md:grid-cols-3'
-                : 'space-y-5'
-            }
-          >
-            {filteredVehicles.map((v) => (
-              <VehicleFeedBox key={v.id} vehicle={v} viewMode={feedViewMode} />
-            ))}
-          </div>
-        )}
+        </div>
       </section>
     </div>
   );

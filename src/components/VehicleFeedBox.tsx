@@ -234,8 +234,12 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
 
   return (
     <>
-    {viewMode === 'vertical' ? (
-      <article className="mx-auto flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:shadow-lg md:max-w-none">
+    {/* VERSÃO VERTICAL — Sempre visível no mobile; no desktop quando viewMode === 'vertical' */}
+    <article
+      className={`mx-auto flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:shadow-lg md:max-w-none ${
+        viewMode === 'vertical' ? '' : 'md:hidden'
+      }`}
+    >
         {/* FOTO ARREDONDADA NO TOPO (com setas esquerda/direita) */}
         <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-2xl bg-slate-900">
           <img
@@ -464,13 +468,15 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           )}
         </div>
       </article>
-    ) : (
+
+    {/* VERSÃO HORIZONTAL — Apenas desktop (nas 3 colunas ao lado do filtro) */}
+    {viewMode === 'horizontal' && (
     <article
-      className="mx-auto flex w-full max-w-[440px] flex-col gap-3.5 rounded-[24px] border border-logo-purple/25 bg-white p-3.5 shadow-sm transition hover:shadow-lg md:max-w-[1024px] md:flex-row md:items-stretch"
+      className="hidden w-full gap-3 rounded-[24px] border border-logo-purple/25 bg-white p-3 shadow-sm transition hover:shadow-lg md:flex md:flex-row md:items-stretch"
     >
       {/* PARTE 1 (ESQUERDA): Foto arredondada limpa + carrossel compacto de miniaturas */}
-      <div className="flex w-full shrink-0 flex-col gap-1.5 md:w-[340px] md:flex-row">
-        <div className="relative h-52 w-full overflow-hidden rounded-2xl bg-slate-900 md:h-[232px] md:flex-1">
+      <div className="flex w-[244px] shrink-0 flex-row gap-1.5">
+        <div className="relative h-[222px] flex-1 overflow-hidden rounded-2xl bg-slate-900">
           <img
             src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
             alt={`${vehicle.brand} ${specs.model} - Foto ${activeImageIdx + 1}`}
@@ -505,7 +511,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         </div>
 
         {/* Miniaturas verticais compactas ao lado da foto */}
-        <div className="relative flex h-[54px] w-full shrink-0 flex-row items-center gap-1 rounded-2xl bg-[#f3f4f6] p-1 md:h-[232px] md:w-[60px] md:flex-col">
+        <div className="relative flex h-[222px] w-[48px] shrink-0 flex-col items-center gap-1 rounded-2xl bg-[#f3f4f6] p-1">
           <button
             type="button"
             onClick={() => handleCarouselStep(-1)}
@@ -628,8 +634,8 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         </div>
       </div>
 
-      {/* PARTE 3 (DIREITA): Grade 4x3 de Propostas + Input + Botão Salvar/Permuta + Coração Quadrado */}
-      <div className="flex w-full shrink-0 flex-col justify-between gap-2 border-t border-slate-100 pt-3 md:w-[320px] md:border-t-0 md:border-l md:pt-0 md:pl-3.5">
+      {/* PARTE 3 (DIREITA): Grade 3x3 de Propostas + Input + Botão Salvar/Permuta + Coração Quadrado */}
+      <div className="flex w-[238px] shrink-0 flex-col justify-between gap-2 border-l border-slate-100 pl-3">
         {isLocked ? (
           <div className="my-auto rounded-xl border border-uva-200 bg-uva-50 p-3 text-xs text-uva-900">
             <p className="font-bold">Veículo com Acordo Confirmado</p>

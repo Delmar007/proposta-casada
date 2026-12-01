@@ -152,7 +152,7 @@ export function Navbar() {
     <>
       {/* BARRA SUPERIOR VERDE — Largura total, mesma altura da barra de categorias */}
       <div ref={locationMenuRef} className="relative z-50 w-full bg-logo-green text-logo-purple">
-        <div className="mx-auto flex w-full max-w-[1024px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2.5 text-[15px] font-semibold sm:px-0">
+        <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-x-3 px-3 py-2 text-[15px] font-semibold sm:px-0">
           <span className="truncate text-logo-purple">
             {activeUf && activeCity
               ? `${activeUf}, ${activeCity}`
@@ -162,83 +162,6 @@ export function Navbar() {
                   ? `MS, ${activeCity}`
                   : 'MS, Campo Grande'}
           </span>
-
-          {/* Tutorial passo a passo centralizado na faixa superior (apenas na primeira vez) */}
-          <div className="order-3 flex w-full items-center justify-center text-center text-[13px] font-extrabold text-logo-purple md:order-2 md:w-auto md:flex-1 md:text-[14px]">
-            {!isAuthenticated && !profileCompleted ? (
-              <button
-                type="button"
-                onClick={openAuthModal}
-                className="inline-flex flex-wrap items-center justify-center gap-1 text-logo-purple transition hover:underline"
-              >
-                <span className="tutorial-text-shine">Para entrar clique em</span>
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-logo-purple/10 px-1.5 py-0.5 font-extrabold">
-                  <LogIn className="h-4 w-4 text-logo-purple" />
-                  <span className="tutorial-text-shine">Entrar</span>
-                </span>
-                <span className="tutorial-text-shine">e faça o login.</span>
-              </button>
-            ) : isAuthenticated && !profileCompleted && pathname?.startsWith('/perfil') ? (
-              <span className="tutorial-text-shine">
-                {faceValidated
-                  ? 'Clique em Salvar Perfil e Documentos.'
-                  : cnhImported
-                    ? 'Clique em Iniciar Câmera, tire uma foto do seu rosto, Fotografar e validar rosto.'
-                    : 'Adicione nº de celular, importe o PDF da sua CNH.'}
-              </span>
-            ) : isAuthenticated && !profileCompleted ? (
-              <Link
-                href="/perfil"
-                className="inline-flex flex-wrap items-center justify-center gap-1.5 text-logo-purple transition hover:underline"
-              >
-                <span className="tutorial-text-shine">Clique no seu</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-logo-purple/10 px-2 py-0.5 font-extrabold">
-                  {userAvatarUrl ? (
-                    <img
-                      src={userAvatarUrl}
-                      alt={currentUser.label.split(' ')[0]}
-                      className="h-4 w-4 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-logo-purple text-[10px] font-extrabold text-white">
-                      {currentUser.label.trim().charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="tutorial-text-shine">{currentUser.label.split(' ')[0]}</span>
-                </span>
-                <span className="tutorial-text-shine">para concluir cadastro.</span>
-              </Link>
-            ) : isAuthenticated && profileCompleted && pathname === '/' && justApproved ? (
-              <Link
-                href="/anunciar"
-                onClick={() => {
-                  window.sessionStorage.removeItem('mp_just_approved');
-                  setJustApproved(false);
-                }}
-                className="inline-flex flex-wrap items-center justify-center gap-1 transition hover:underline"
-              >
-                <span className="tutorial-text-shine">
-                  Cadastro Aprovado, agora se quiser anunciar clique no
-                </span>
-                <Plus className="inline h-4 w-4 text-logo-purple" strokeWidth={2.5} />
-                <span className="tutorial-text-shine">
-                  ou envie proposta nos bens anunciados.
-                </span>
-              </Link>
-            ) : isAuthenticated && pathname?.startsWith('/anunciar') && !firstListingDone ? (
-              <span className="tutorial-text-shine">
-                {anunciarModelSelected
-                  ? 'Adicione o KM/HORAS, Valor Pedido (R$), Valor mínimo aceito, Importe as fotos, Marque os Acessórios e para finalizar, Publicar Anúncio.'
-                  : 'Escolha: Categoria (carro), Subcategoria (sedã), Tipo de Negócio (aceito carro de menor valor). Selecione: Marca e Versão.'}
-              </span>
-            ) : pathname?.startsWith('/vehicles/') ? (
-              <span className="tutorial-text-shine">
-                {permutaModelSelected
-                  ? 'Em seguida KM, nº de proprietários, Valor ofertado na diferença, Adicione as fotos, dê nota para o seu carro e Envie para a análise.'
-                  : 'Escolha a Marca e a Versão.'}
-              </span>
-            ) : null}
-          </div>
 
           <button
             type="button"
@@ -250,7 +173,7 @@ export function Navbar() {
               setDraftCity(activeCity ?? '');
               setShowLocationMenu((v) => !v);
             }}
-            className="order-2 shrink-0 text-logo-purple transition hover:underline md:order-3"
+            className="shrink-0 text-[10px] font-bold text-logo-purple transition hover:underline"
           >
             escolher outra cidade
           </button>
@@ -789,14 +712,14 @@ export function Navbar() {
             ) : null}
           </div>
 
-          {/* Botão de alternância Visualização Vertical / Horizontal */}
+          {/* Botão de alternância Visualização Vertical / Horizontal (apenas desktop; mobile é sempre vertical) */}
           <button
             type="button"
             onClick={() => {
               toggleFeedViewMode();
               if (pathname !== '/') router.push('/');
             }}
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+            className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition md:inline-flex ${
               feedViewMode === 'vertical'
                 ? 'border-logo-purple bg-logo-purple text-white'
                 : 'border-slate-300 bg-white text-logo-purple hover:border-logo-purple hover:bg-uva-50'
