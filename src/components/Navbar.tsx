@@ -504,8 +504,8 @@ export function Navbar() {
           )}
         </div>
 
-        {/* LADO DIREITO — Apenas palavras e ícones (sem caixas/bordas de botão) */}
-        <div className="order-2 flex shrink-0 items-center gap-4 sm:order-4 sm:ml-4">
+        {/* LADO DIREITO — Botões com sombra suave (roxo) + Perfil/Login à direita */}
+        <div className="order-2 flex shrink-0 items-center gap-2 sm:order-4 sm:ml-4">
           {/* 1. Engrenagem (Acesso Administrativo — independente de perfil, somente senha) */}
           <div className="relative">
             <button
@@ -519,23 +519,77 @@ export function Navbar() {
                 setAdminPasswordError('');
                 setShowAdminPasswordModal(true);
               }}
-              className="inline-flex items-center gap-1.5 py-1 text-sm font-semibold text-logo-purple transition hover:text-logo-purple-light sm:text-xs"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
               title="Acesso Administrativo (somente senha)"
               aria-label="Acesso Administrativo"
             >
-              <Settings className="h-[19px] w-[19px]" />
+              <Settings className="h-[18px] w-[18px]" />
             </button>
           </div>
 
-          {/* 2. Entrar / Perfil (após login, Entrar vira ícone de Perfil) */}
+          {/* 2. Botão de Mais (+) — Cadastro de Anúncio */}
+          <Link
+            href="/anunciar"
+            onClick={(e) => {
+              if (!isAuthenticated) {
+                e.preventDefault();
+                openAuthModal();
+              }
+            }}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
+            title="Anunciar veículo ou imóvel"
+            aria-label="Anunciar veículo ou imóvel"
+          >
+            <Plus className="h-[19px] w-[19px]" strokeWidth={2.5} />
+          </Link>
+
+          {/* 3. Coração — Favoritos */}
+          <Link
+            href="/favoritos"
+            onClick={(e) => {
+              if (!isAuthenticated) {
+                e.preventDefault();
+                openAuthModal();
+              }
+            }}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
+            title="Favoritos"
+            aria-label="Favoritos"
+          >
+            <Heart
+              className={`h-[18px] w-[18px] transition ${
+                isAuthenticated && favorites.length > 0
+                  ? 'fill-red-600 text-red-600'
+                  : 'text-logo-purple'
+              }`}
+            />
+          </Link>
+
+          {/* 4. Caixa de Chat — Sala de Comunicação */}
+          <Link
+            href="/negociacoes"
+            onClick={(e) => {
+              if (!isAuthenticated) {
+                e.preventDefault();
+                openAuthModal();
+              }
+            }}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
+            title="Chat e Negociações"
+            aria-label="Chat e Negociações"
+          >
+            <MessageSquare className="h-[18px] w-[18px]" />
+          </Link>
+
+          {/* 5. Login / Perfil (imagem quadrada chanfrada + nome do lado direito) */}
           {!isAuthenticated ? (
             <button
               type="button"
               onClick={openAuthModal}
-              className="inline-flex items-center gap-1.5 py-1 text-sm font-bold text-logo-purple transition hover:text-logo-purple-light sm:text-xs"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f3f4f6] px-3 text-xs font-bold text-logo-purple shadow-sm transition hover:bg-uva-50 hover:shadow"
               title="Cadastrar ou Entrar com Google / Facebook"
             >
-              <LogIn className="h-[19px] w-[19px]" />
+              <LogIn className="h-[18px] w-[18px]" />
               <span>Entrar</span>
             </button>
           ) : (
@@ -545,7 +599,7 @@ export function Navbar() {
                 setShowProfileMenu(false);
                 setShowSettingsMenu(false);
               }}
-              className="inline-flex items-center gap-2 py-1 text-sm font-bold text-logo-purple transition hover:text-logo-purple-light sm:text-xs"
+              className="inline-flex h-9 items-center gap-2.5 overflow-hidden rounded-xl bg-[#f3f4f6] pr-3 text-xs font-bold text-slate-800 shadow-sm transition hover:bg-uva-50 hover:shadow"
               title={`Meu Perfil — ${currentUser.label}`}
               aria-label="Meu Perfil"
             >
@@ -553,15 +607,15 @@ export function Navbar() {
                 <img
                   src={userAvatarUrl}
                   alt={currentUser.label.split(' ')[0]}
-                  className="h-7 w-7 shrink-0 rounded-full border border-logo-purple/30 object-cover"
+                  className="h-9 w-9 shrink-0 rounded-xl object-cover"
                 />
               ) : (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-logo-purple-50 text-xs font-extrabold text-logo-purple">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-logo-purple/15 text-xs font-extrabold text-logo-purple">
                   {currentUser.label.trim().charAt(0).toUpperCase()}
                 </span>
               )}
               <span className="flex flex-col items-end leading-tight">
-                <span className="max-w-[110px] truncate">
+                <span className="max-w-[110px] truncate text-slate-800">
                   {currentUser.label.split(' ')[0]}
                 </span>
                 {profileCompleted && (
@@ -573,61 +627,7 @@ export function Navbar() {
             </Link>
           )}
 
-          {/* 3. Ícone + ao lado do Perfil — abre a página de Cadastro de Anúncio */}
-          <Link
-            href="/anunciar"
-            onClick={(e) => {
-              if (!isAuthenticated) {
-                e.preventDefault();
-                openAuthModal();
-              }
-            }}
-            className="relative inline-flex items-center py-1 text-logo-green transition hover:text-logo-green-hover"
-            title="Anunciar veículo ou imóvel"
-            aria-label="Anunciar veículo ou imóvel"
-          >
-            <Plus className="h-[21px] w-[21px]" strokeWidth={2.5} />
-          </Link>
-
-          {/* 4. Ícone de Coração — Página dedicada de Favoritos (sem círculo, oco ou vermelho vivo) */}
-          <Link
-            href="/favoritos"
-            onClick={(e) => {
-              if (!isAuthenticated) {
-                e.preventDefault();
-                openAuthModal();
-              }
-            }}
-            className="relative inline-flex items-center py-1 text-logo-purple transition hover:text-red-600"
-            title="Favoritos"
-            aria-label="Favoritos"
-          >
-            <Heart
-              className={`h-[19px] w-[19px] transition ${
-                isAuthenticated && favorites.length > 0
-                  ? 'fill-red-600 text-red-600'
-                  : 'text-logo-purple hover:text-red-600'
-              }`}
-            />
-          </Link>
-
-          {/* 5. Ícone de Chat — Sala de Comunicação */}
-          <Link
-            href="/negociacoes"
-            onClick={(e) => {
-              if (!isAuthenticated) {
-                e.preventDefault();
-                openAuthModal();
-              }
-            }}
-            className="relative inline-flex items-center py-1 text-logo-purple transition hover:text-logo-purple-light"
-            title="Chat e Negociações"
-            aria-label="Chat e Negociações"
-          >
-            <MessageSquare className="h-[19px] w-[19px]" />
-          </Link>
-
-          {/* 5. Sair diretamente no cabeçalho quando autenticado */}
+          {/* 6. Sair diretamente no cabeçalho quando autenticado */}
           {isAuthenticated && (
             <button
               type="button"
@@ -636,11 +636,11 @@ export function Navbar() {
                 setShowProfileMenu(false);
                 setShowSettingsMenu(false);
               }}
-              className="inline-flex items-center gap-1.5 py-1 text-sm font-bold text-red-600 transition hover:text-red-700 sm:text-xs"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f4f6] text-red-600 shadow-sm transition hover:bg-red-50 hover:shadow"
               title="Sair da conta"
               aria-label="Sair"
             >
-              <LogOut className="h-[19px] w-[19px]" />
+              <LogOut className="h-[18px] w-[18px]" />
             </button>
           )}
         </div>
