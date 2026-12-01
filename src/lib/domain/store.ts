@@ -146,7 +146,7 @@ function createSeedState(): MarketplaceState {
     'veh-2': {
       id: 'veh-2',
       sellerId: 'seller-1',
-      highlights: ['Único dono', 'Revisado na concessionária', 'Nunca bateu'],
+      highlights: ['Único dono', 'Revisado na concessionária', 'Nunca bateu', 'Vistoria cautelar'],
       brand: 'Honda',
       model: 'Civic',
       version: 'Touring',

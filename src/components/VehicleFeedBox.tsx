@@ -24,6 +24,7 @@ import {
   UserCheck,
   Wrench,
   BadgeCheck,
+  ClipboardCheck,
 } from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { BrandLogo } from './BrandLogo';
@@ -105,6 +106,8 @@ function renderHighlightFlags(highlights?: string[]) {
             <Wrench className="h-3.5 w-3.5" />
           ) : badge === 'Nunca bateu' ? (
             <BadgeCheck className="h-3.5 w-3.5" />
+          ) : badge === 'Vistoria cautelar' ? (
+            <ClipboardCheck className="h-3.5 w-3.5" />
           ) : (
             <Gauge className="h-3.5 w-3.5" />
           );

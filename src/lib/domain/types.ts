@@ -32,6 +32,7 @@ export const VEHICLE_HIGHLIGHT_BADGES = [
   'Revisado na concessionária',
   'Nunca bateu',
   'Baixo KM',
+  'Vistoria cautelar',
 ] as const;
 
 export interface PublicVehicle {

@@ -16,6 +16,7 @@ import {
   Wrench,
   BadgeCheck,
   Gauge,
+  ClipboardCheck,
 } from 'lucide-react';
 import { DealTypeOption, VEHICLE_HIGHLIGHT_BADGES } from '@/lib/domain/types';
 import type { FipeBrandOption, FipeModelOption, FipeYearOption } from '@/lib/fipe/fipe-service';
@@ -1454,13 +1455,13 @@ export default function AnunciarPage() {
               <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[15px] font-bold text-slate-800">
-                    Selos do Veículo ({selectedHighlights.length}/5 marcados)
+                    Selos do Veículo ({selectedHighlights.length}/6 marcados)
                   </span>
                   <span className="text-xs font-medium text-emerald-800">
                     Aparecem como ícones verdes no card do anúncio
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                   {VEHICLE_HIGHLIGHT_BADGES.map((badge) => {
                     const checked = selectedHighlights.includes(badge);
                     const icon =
@@ -1472,6 +1473,8 @@ export default function AnunciarPage() {
                         <Wrench className="h-4 w-4 shrink-0" />
                       ) : badge === 'Nunca bateu' ? (
                         <BadgeCheck className="h-4 w-4 shrink-0" />
+                      ) : badge === 'Vistoria cautelar' ? (
+                        <ClipboardCheck className="h-4 w-4 shrink-0" />
                       ) : (
                         <Gauge className="h-4 w-4 shrink-0" />
                       );
