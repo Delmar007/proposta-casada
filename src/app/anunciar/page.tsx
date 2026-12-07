@@ -156,6 +156,44 @@ export default function AnunciarPage() {
   const [dealTypes, setDealTypes] = useState<DealTypeOption[]>(['no_dinheiro']);
   const [photos, setPhotos] = useState<UploadedPhotoItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [profileCompleted, setProfileCompleted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const syncProfile = () => {
+      if (window.localStorage.getItem('mp_profile_completed') === 'true') {
+        setProfileCompleted(true);
+        return;
+      }
+      if (!isAuthenticated || !userId) {
+        setProfileCompleted(false);
+        return;
+      }
+      fetch(`/api/profile?userId=${encodeURIComponent(userId)}`, {
+        headers: { 'x-user-id': userId },
+        cache: 'no-store',
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          const p = d?.profile;
+          const hasWhatsapp =
+            typeof p?.whatsapp === 'string' && p.whatsapp.replace(/\D/g, '').length >= 10;
+          const isDone = Boolean(hasWhatsapp && (p?.faceVerified || p?.cpf || p?.fullName));
+          if (isDone) {
+            window.localStorage.setItem('mp_profile_completed', 'true');
+            window.dispatchEvent(new Event('mp-profile-updated'));
+          }
+          setProfileCompleted(isDone);
+        })
+        .catch(() => setProfileCompleted(false));
+    };
+    syncProfile();
+    window.addEventListener('mp-profile-updated', syncProfile);
+    window.addEventListener('storage', syncProfile);
+    return () => {
+      window.removeEventListener('mp-profile-updated', syncProfile);
+      window.removeEventListener('storage', syncProfile);
+    };
+  }, [isAuthenticated, userId]);
   const [error, setError] = useState('');
   const [submittedPending, setSubmittedPending] = useState(false);
 
@@ -576,7 +614,7 @@ export default function AnunciarPage() {
             traction,
             manufactureYear: Number(manufactureYear),
             modelYear: Number(manufactureYear) || new Date().getFullYear(),
-            mileage: Number(mileage),
+            mileage: Number(mileage.replace(/\D/g, '')) || 0,
             fuel,
             transmission,
             color: 'Não informada',
@@ -634,6 +672,35 @@ export default function AnunciarPage() {
       >
         <></>
       </AuthGate>
+    );
+  }
+
+  if (profileCompleted === false) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="w-full max-w-sm rounded-2xl border-2 border-logo-green bg-white p-6 text-center shadow-2xl">
+          <h1 className="text-base font-extrabold text-slate-900">
+            Conclua seu cadastro para liberar o +anuncio.
+          </h1>
+          <p className="mt-1.5 text-xs text-slate-500">
+            Finalize todos os dados obrigatórios e a validação no seu perfil para começar a anunciar.
+          </p>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <Link
+              href="/"
+              className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
+            >
+              Voltar
+            </Link>
+            <Link
+              href="/perfil"
+              className="rounded-xl bg-logo-green px-4 py-2 text-xs font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover"
+            >
+              Concluir Cadastro
+            </Link>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -1202,12 +1269,15 @@ export default function AnunciarPage() {
                     KM / Horas
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     required
-                    min={0}
                     value={mileage}
-                    onChange={(e) => setMileage(e.target.value)}
-                    placeholder="Ex: 35000"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      setMileage(digits ? Number(digits).toLocaleString('pt-BR') : '');
+                    }}
+                    placeholder="Ex: 35.000"
                     className="w-full rounded-lg border border-logo-green/60 bg-logo-green/20 px-3 py-2.5 text-base sm:text-[15px] font-semibold text-slate-900"
                   />
                 </div>
@@ -1554,11 +1624,11 @@ export default function AnunciarPage() {
             </div>
           )}
 
-          <div className="flex justify-end border-t border-slate-100 pt-4">
+          <div className="flex justify-end border-t border-slate-100 pt-4 md:pointer-events-none md:sticky md:bottom-4 md:z-30 md:border-t-0 md:pt-0">
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-logo-green px-6 py-3.5 text-[15px] font-extrabold sm:text-base text-logo-purple-950 shadow-xs transition hover:bg-logo-green-hover disabled:opacity-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-xl bg-logo-green px-6 py-3.5 text-[15px] font-extrabold text-logo-purple-950 shadow-xs transition hover:bg-logo-green-hover disabled:opacity-50 sm:text-base md:shadow-xl md:ring-2 md:ring-white/90"
             >
               <PlusCircle className="h-4 w-4" />
               {submitting ? 'Publicando anúncio...' : 'Publicar Anúncio'}

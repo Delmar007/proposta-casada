@@ -28,6 +28,10 @@ import {
   Send,
   FileText,
   Printer,
+  ShieldCheck,
+  ShieldAlert,
+  ScanSearch,
+  Loader2,
 } from 'lucide-react';
 import type {
   Negotiation,
@@ -40,16 +44,22 @@ import type {
 import {
   BANNER_TRANSITION_LABELS,
   BannerItem,
+  BannerListingScope,
+  BannerPlacement,
   BannerTransitionType,
   fetchPersistedBanners,
+  getBannerTargetLabel,
   readBannerFileAsDataUrl,
   renderPositionedBannerToDataUrl,
   savePersistedBanners,
 } from '@/lib/banners/banner-store';
+import { CATEGORY_SUBCATEGORIES, PRODUCT_CATEGORIES } from '@/lib/domain/categories';
 import {
   mergeWithClientVehicles,
+  updateClientVehicleData,
   updateClientVehicleModeration,
 } from '@/lib/vehicles/vehicle-client-store';
+import { verifyAndMaskVehiclePhotos } from '@/lib/privacy/plate-masker';
 
 type AdminTab =
   | 'aprovacao'
@@ -171,6 +181,19 @@ export default function AdminDashboardPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'paused'>('all');
   const [busyVehicleId, setBusyVehicleId] = useState<string | null>(null);
   const [zoomedPhotoUrl, setZoomedPhotoUrl] = useState<string | null>(null);
+  const [plateChecks, setPlateChecks] = useState<
+    Record<
+      string,
+      {
+        status: 'idle' | 'checking' | 'clean' | 'masked' | 'error';
+        platesFound: number;
+        photosWithPlates: number[];
+        progress?: string;
+        error?: string;
+      }
+    >
+  >({});
+  const [checkingAllPending, setCheckingAllPending] = useState(false);
 
   // Propostas state
   const [adminProposals, setAdminProposals] = useState<AdminProposalItem[]>([]);
@@ -305,6 +328,115 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleVerifyVehiclePlates = async (v: AdminVehicleItem) => {
+    const photos =
+      v.images && v.images.length > 0 ? v.images : v.imageUrl ? [v.imageUrl] : [];
+
+    if (photos.length === 0) {
+      setPlateChecks((prev) => ({
+        ...prev,
+        [v.id]: { status: 'clean', platesFound: 0, photosWithPlates: [] },
+      }));
+      return;
+    }
+
+    setPlateChecks((prev) => ({
+      ...prev,
+      [v.id]: {
+        status: 'checking',
+        platesFound: 0,
+        photosWithPlates: [],
+        progress: `0/${photos.length}`,
+      },
+    }));
+
+    try {
+      const result = await verifyAndMaskVehiclePhotos(photos, (current, total) => {
+        setPlateChecks((prev) => ({
+          ...prev,
+          [v.id]: {
+            status: 'checking',
+            platesFound: prev[v.id]?.platesFound ?? 0,
+            photosWithPlates: prev[v.id]?.photosWithPlates ?? [],
+            progress: `${current}/${total}`,
+          },
+        }));
+      });
+
+      if (result.platesFoundCount > 0) {
+        const updatedVehicle: AdminVehicleItem = {
+          ...v,
+          images: result.maskedPhotos,
+          imageUrl: result.maskedPhotos[0] || v.imageUrl,
+        };
+
+        setAdminVehicles((prev) =>
+          prev.map((item) => (item.id === v.id ? updatedVehicle : item))
+        );
+
+        await updateClientVehicleData(v.id, updatedVehicle);
+        await fetch('/api/admin/vehicles', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vehicleId: v.id,
+            action: 'update_images',
+            vehicle: updatedVehicle,
+          }),
+        }).catch(() => {});
+
+        setPlateChecks((prev) => ({
+          ...prev,
+          [v.id]: {
+            status: 'masked',
+            platesFound: result.platesFoundCount,
+            photosWithPlates: result.photosWithPlates,
+          },
+        }));
+      } else {
+        setPlateChecks((prev) => ({
+          ...prev,
+          [v.id]: {
+            status: 'clean',
+            platesFound: 0,
+            photosWithPlates: [],
+          },
+        }));
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Erro ao verificar placas nas fotos.';
+      setPlateChecks((prev) => ({
+        ...prev,
+        [v.id]: {
+          status: 'error',
+          platesFound: 0,
+          photosWithPlates: [],
+          error: message,
+        },
+      }));
+    }
+  };
+
+  const handleVerifyAllPending = async () => {
+    const pendingVehicles = adminVehicles.filter((v) => {
+      const isProperty =
+        v.listingType === 'property' ||
+        ['Residências', 'Comerciais', 'Rurais'].includes(v.category ?? '');
+      return v.moderationStatus === 'pending' && !isProperty;
+    });
+    if (pendingVehicles.length === 0) return;
+
+    setCheckingAllPending(true);
+    try {
+      for (const v of pendingVehicles) {
+        await handleVerifyVehiclePlates(v);
+      }
+    } finally {
+      setCheckingAllPending(false);
+    }
+  };
+
   const formatBRL = (v?: number) =>
     typeof v === 'number' && !Number.isNaN(v)
       ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -314,6 +446,13 @@ export default function AdminDashboardPage() {
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [newTitle, setNewTitle] = useState('');
   const [newLinkUrl, setNewLinkUrl] = useState('');
+  const [newPlacement, setNewPlacement] = useState<BannerPlacement>('feed');
+  const [newListingType, setNewListingType] = useState<BannerListingScope>('vehicle');
+  const [newBannerCategory, setNewBannerCategory] = useState('');
+  const [newBannerSubcategory, setNewBannerSubcategory] = useState('');
+  const [bannerListFilter, setBannerListFilter] = useState<
+    'all' | 'top' | 'feed-vehicle' | 'feed-property'
+  >('all');
   const [newTransition, setNewTransition] = useState<BannerTransitionType>('side-to-side');
   const [newDuration, setNewDuration] = useState<number>(5);
   const [newImageUrl, setNewImageUrl] = useState('');
@@ -382,11 +521,15 @@ export default function AdminDashboardPage() {
     }
     setSavingBanner(true);
     try {
+      const targetW = 764;
+      const targetH = 180;
       const finalImageUrl = await renderPositionedBannerToDataUrl(
         newImageUrl.trim(),
         panX,
         panY,
-        zoom
+        zoom,
+        targetW,
+        targetH
       );
       const item: BannerItem = {
         id: `banner-${Date.now()}`,
@@ -397,6 +540,13 @@ export default function AdminDashboardPage() {
         durationSeconds: Math.max(1, Math.min(120, Number(newDuration) || 5)),
         active: true,
         createdAt: new Date().toISOString(),
+        placement: newPlacement,
+        listingType: newPlacement === 'feed' ? newListingType : undefined,
+        category: newPlacement === 'feed' && newBannerCategory ? newBannerCategory : undefined,
+        subcategory:
+          newPlacement === 'feed' && newBannerCategory && newBannerSubcategory
+            ? newBannerSubcategory
+            : undefined,
       };
       persistBanners([...banners, item]);
       setNewTitle('');
@@ -408,7 +558,9 @@ export default function AdminDashboardPage() {
       setZoom(1);
       setNewDuration(5);
       setNewTransition('side-to-side');
-      setBannerMsg('Banner posicionado (1024 × 250) e salvo com sucesso!');
+      setBannerMsg(
+        `Banner salvo em "${getBannerTargetLabel(item)}" (${targetW} × ${targetH}) com sucesso!`
+      );
     } catch {
       setBannerMsg('Não foi possível salvar o banner.');
     } finally {
@@ -437,8 +589,8 @@ export default function AdminDashboardPage() {
     const scale = baseScale * zoom;
     const drawW = imgNaturalSize.w * scale;
     const drawH = imgNaturalSize.h * scale;
-    const maxOffsetX = Math.max(0, (drawW - rect.width) / 2);
-    const maxOffsetY = Math.max(0, (drawH - rect.height) / 2);
+    const maxOffsetX = Math.abs(drawW - rect.width) / 2;
+    const maxOffsetY = Math.abs(drawH - rect.height) / 2;
 
     const dx = e.clientX - drag.clientX;
     const dy = e.clientY - drag.clientY;
@@ -566,6 +718,22 @@ export default function AdminDashboardPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  disabled={checkingAllPending}
+                  onClick={handleVerifyAllPending}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-logo-green px-3 py-2 text-xs font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                  title="Verifica fotos dos anúncios pendentes e cobre automaticamente placas aparentes"
+                >
+                  {checkingAllPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ScanSearch className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {checkingAllPending ? 'Verificando Placas...' : 'Verificar Placas (Pendentes)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={loadAdminVehicles}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
                 >
@@ -647,6 +815,19 @@ export default function AdminDashboardPage() {
                           ? [v.imageUrl]
                           : [];
                     const modStatus = v.moderationStatus ?? 'approved';
+                    const isProperty =
+                      v.listingType === 'property' ||
+                      ['Residências', 'Comerciais', 'Rurais'].includes(v.category ?? '');
+                    const plateCheck = plateChecks[v.id] ?? {
+                      status: 'idle' as const,
+                      platesFound: 0,
+                      photosWithPlates: [],
+                    };
+                    const isReadyToApprove =
+                      isProperty ||
+                      modStatus === 'approved' ||
+                      plateCheck.status === 'clean' ||
+                      plateCheck.status === 'masked';
                     const phoneDigits = (v.sellerWhatsapp ?? '').replace(/\D/g, '');
                     const waUrl = phoneDigits
                       ? `https://wa.me/55${phoneDigits}?text=${encodeURIComponent(
@@ -657,12 +838,13 @@ export default function AdminDashboardPage() {
                     return (
                       <article
                         key={v.id}
-                        className="flex w-full max-w-[1024px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:h-[250px] md:flex-row"
+                        className="flex w-full max-w-[1024px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:h-[268px] md:flex-row"
                       >
-                        {/* METADE ESQUERDA (512 x 250): 12 fotos aparentes em 4 colunas x 3 linhas */}
+                        {/* METADE ESQUERDA (512 x 268): 12 fotos aparentes em 4 colunas x 3 linhas */}
                         <div className="grid h-[220px] w-full shrink-0 grid-cols-4 grid-rows-3 gap-1 bg-slate-900 p-1.5 md:h-full md:w-1/2">
                           {Array.from({ length: 12 }, (_, idx) => {
                             const url = photos[idx];
+                            const hadPlateMasked = plateCheck.photosWithPlates.includes(idx);
                             return url ? (
                               <button
                                 key={idx}
@@ -676,6 +858,11 @@ export default function AdminDashboardPage() {
                                   alt={`Foto ${idx + 1} - ${v.brand} ${v.model}`}
                                   className="h-full w-full object-cover transition group-hover:scale-105"
                                 />
+                                {hadPlateMasked && (
+                                  <span className="absolute left-0.5 top-0.5 rounded bg-logo-green px-1 py-0.5 text-[8px] font-black uppercase text-logo-purple-950 shadow-xs">
+                                    Placa coberta
+                                  </span>
+                                )}
                                 <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] font-bold text-white">
                                   {idx + 1}
                                 </span>
@@ -691,7 +878,7 @@ export default function AdminDashboardPage() {
                           })}
                         </div>
 
-                        {/* METADE DIREITA (512 x 250): Todas as informações do cadastro + Botões de ação */}
+                        {/* METADE DIREITA (512 x 268): Todas as informações do cadastro + Status Placa + Botões de ação */}
                         <div className="flex min-w-0 flex-1 flex-col justify-between p-3 md:h-full md:w-1/2">
                           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -714,6 +901,45 @@ export default function AdminDashboardPage() {
                                     : 'Aprovado no Feed'}
                               </span>
                             </div>
+
+                            {/* Status da Verificação e Cobertura de Placa */}
+                            {!isProperty && (
+                              <div
+                                className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
+                                  plateCheck.status === 'checking'
+                                    ? 'bg-uva-50 text-logo-purple'
+                                    : plateCheck.status === 'masked'
+                                      ? 'bg-logo-green/25 text-logo-purple-950'
+                                      : plateCheck.status === 'clean'
+                                        ? 'bg-emerald-50 text-emerald-800'
+                                        : plateCheck.status === 'error'
+                                          ? 'bg-red-50 text-red-700'
+                                          : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                  {plateCheck.status === 'checking' ? (
+                                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                  ) : plateCheck.status === 'masked' ||
+                                    plateCheck.status === 'clean' ? (
+                                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                  ) : (
+                                    <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">
+                                    {plateCheck.status === 'checking'
+                                      ? `Verificando e cobrindo placas (${plateCheck.progress ?? '...'})`
+                                      : plateCheck.status === 'masked'
+                                        ? `${plateCheck.platesFound} placa(s) aparente(s) coberta(s) • Apto p/ liberar`
+                                        : plateCheck.status === 'clean'
+                                          ? 'Nenhuma placa aparente • Apto p/ liberar'
+                                          : plateCheck.status === 'error'
+                                            ? `Erro: ${plateCheck.error}`
+                                            : 'Verifique placas nas fotos para liberar no site'}
+                                  </span>
+                                </span>
+                              </div>
+                            )}
 
                             <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-slate-700 sm:grid-cols-3">
                               <span>
@@ -785,8 +1011,36 @@ export default function AdminDashboardPage() {
                             </div>
                           </div>
 
-                          {/* Botões: WhatsApp, Aprovar, Pausar, Deletar */}
-                          <div className="mt-2 grid shrink-0 grid-cols-4 gap-1.5 border-t border-slate-100 pt-2">
+                          {/* Botões: Verificar Placas, WhatsApp, Aprovar, Pausar, Deletar */}
+                          <div className="mt-2 grid shrink-0 grid-cols-2 gap-1.5 border-t border-slate-100 pt-2 sm:grid-cols-5">
+                            {!isProperty ? (
+                              <button
+                                type="button"
+                                disabled={plateCheck.status === 'checking' || busyVehicleId === v.id}
+                                onClick={() => handleVerifyVehiclePlates(v)}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-logo-purple px-2 py-1.5 text-[10.5px] font-extrabold text-white transition hover:bg-logo-purple-light disabled:opacity-50"
+                                title="Verificar placas nas fotos e cobrir automaticamente com tarja preta"
+                              >
+                                {plateCheck.status === 'checking' ? (
+                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                ) : (
+                                  <ScanSearch className="h-3.5 w-3.5 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  {plateCheck.status === 'checking'
+                                    ? 'Checando...'
+                                    : plateCheck.status === 'clean' ||
+                                        plateCheck.status === 'masked'
+                                      ? 'Reverificar'
+                                      : 'Cobrir Placa'}
+                                </span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center justify-center rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-bold text-slate-500">
+                                Imóvel
+                              </span>
+                            )}
+
                             {waUrl ? (
                               <a
                                 href={waUrl}
@@ -813,8 +1067,21 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               disabled={busyVehicleId === v.id || modStatus === 'approved'}
-                              onClick={() => handleModerateVehicle(v.id, 'approve')}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg bg-logo-green px-2 py-1.5 text-[11px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-45"
+                              onClick={() => {
+                                if (!isReadyToApprove) {
+                                  const ok = window.confirm(
+                                    'As placas deste veículo ainda não foram verificadas automaticamente pela API. Deseja aprovar manualmente para o site mesmo assim?'
+                                  );
+                                  if (!ok) return;
+                                }
+                                handleModerateVehicle(v.id, 'approve');
+                              }}
+                              title={
+                                !isReadyToApprove
+                                  ? 'Placas não verificadas automaticamente — clique para aprovar manualmente'
+                                  : 'Aprovar e liberar anúncio no site'
+                              }
+                              className="inline-flex items-center justify-center gap-1 rounded-lg bg-logo-green px-2 py-1.5 text-[11px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:cursor-not-allowed disabled:opacity-45"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                               <span>Aprovar</span>
@@ -1368,13 +1635,114 @@ export default function AdminDashboardPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
               <ImageIcon className="h-5 w-5 text-logo-purple" />
-              Importar Banner (1024 × 250 px)
+              Importar Banner (764 × 180 px • {newPlacement === 'feed' ? 'Feed Segmentado' : 'Topo Principal'})
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Importe a imagem do banner, escolha o tipo de movimento e defina o temporizador em segundos.
-            </p>
 
             <form onSubmit={handleAddBanner} className="mt-4 space-y-4">
+              {/* Local e Segmentação do Banner */}
+              <div className="rounded-xl border border-logo-purple/20 bg-uva-50/40 p-3.5 space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-logo-purple">
+                  Local e Segmentação do Banner
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                      Local de Exibição
+                    </label>
+                    <select
+                      value={newPlacement}
+                      onChange={(e) => {
+                        const val = e.target.value as BannerPlacement;
+                        setNewPlacement(val);
+                        if (val === 'top') {
+                          setNewBannerCategory('');
+                          setNewBannerSubcategory('');
+                        }
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-logo-purple focus:outline-none"
+                    >
+                      <option value="feed">Feed Segmentado (764 × 180)</option>
+                      <option value="top">Topo Principal (764 × 180)</option>
+                    </select>
+                  </div>
+
+                  {newPlacement === 'feed' && (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Seção Principal
+                        </label>
+                        <select
+                          value={newListingType}
+                          onChange={(e) => {
+                            const val = e.target.value as BannerListingScope;
+                            setNewListingType(val);
+                            setNewBannerCategory('');
+                            setNewBannerSubcategory('');
+                          }}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+                        >
+                          <option value="vehicle">Carros / Veículos (Página Principal)</option>
+                          <option value="property">Imóveis (Página Principal)</option>
+                          <option value="all">Geral (Todas as Páginas)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Categoria (opcional)
+                        </label>
+                        <select
+                          value={newBannerCategory}
+                          disabled={newListingType === 'all'}
+                          onChange={(e) => {
+                            setNewBannerCategory(e.target.value);
+                            setNewBannerSubcategory('');
+                          }}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none disabled:opacity-50"
+                        >
+                          <option value="">
+                            {newListingType === 'property'
+                              ? 'Página Principal de Imóveis'
+                              : newListingType === 'vehicle'
+                                ? 'Página Principal de Carros'
+                                : 'Todas'}
+                          </option>
+                          {PRODUCT_CATEGORIES.filter((cat) => {
+                            const isProp = ['Residências', 'Comerciais', 'Rurais'].includes(cat);
+                            return newListingType === 'property' ? isProp : !isProp;
+                          }).map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                          Subcategoria (opcional)
+                        </label>
+                        <select
+                          value={newBannerSubcategory}
+                          disabled={!newBannerCategory}
+                          onChange={(e) => setNewBannerSubcategory(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none disabled:opacity-50"
+                        >
+                          <option value="">Todas da categoria</option>
+                          {(newBannerCategory ? CATEGORY_SUBCATEGORIES[newBannerCategory] ?? [] : []).map(
+                            (sub) => (
+                              <option key={sub} value={sub}>
+                                {sub}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1468,7 +1836,7 @@ export default function AdminDashboardPage() {
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-logo-purple">
-                      Grade 1024 × 250 — Arraste a imagem para posicionar
+                      Grade 764 × 180 px — Arraste a imagem para posicionar
                     </span>
                     <div className="flex items-center gap-3">
                       <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
@@ -1476,12 +1844,12 @@ export default function AdminDashboardPage() {
                         <span>Zoom ({Math.round(zoom * 100)}%)</span>
                         <input
                           type="range"
-                          min={1}
+                          min={0.3}
                           max={2.5}
-                          step={0.05}
+                          step={0.02}
                           value={zoom}
                           onChange={(e) => setZoom(Number(e.target.value))}
-                          className="w-24 accent-logo-purple"
+                          className="w-28 accent-logo-purple"
                         />
                       </label>
                       <button
@@ -1499,38 +1867,38 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Grade interativa proporcional 1024 x 250 */}
+                  {/* Grade interativa proporcional padrão 764 x 180 px */}
                   <div
                     ref={previewFrameRef}
                     onPointerDown={handleFramePointerDown}
                     onPointerMove={handleFramePointerMove}
                     onPointerUp={handleFramePointerUp}
                     onPointerCancel={handleFramePointerUp}
-                    className="relative aspect-[1024/250] w-full cursor-grab touch-none select-none overflow-hidden rounded-2xl border-2 border-dashed border-logo-purple/60 bg-slate-900 active:cursor-grabbing"
+                    className="relative aspect-[764/180] w-full max-w-[764px] cursor-grab touch-none select-none overflow-hidden rounded-2xl border-2 border-dashed border-logo-purple/60 bg-white active:cursor-grabbing"
                   >
                     {(() => {
-                      const frameW = previewFrameRef.current?.clientWidth || 1024;
-                      const frameH = previewFrameRef.current?.clientHeight || 250;
-                      const natW = imgNaturalSize?.w || 1024;
-                      const natH = imgNaturalSize?.h || 250;
+                      const frameW = previewFrameRef.current?.clientWidth || 764;
+                      const frameH = previewFrameRef.current?.clientHeight || 180;
+                      const natW = imgNaturalSize?.w || 764;
+                      const natH = imgNaturalSize?.h || 180;
                       const baseScale = Math.max(frameW / natW, frameH / natH);
                       const scale = baseScale * zoom;
                       const drawW = natW * scale;
                       const drawH = natH * scale;
-                      const maxOffsetX = Math.max(0, (drawW - frameW) / 2);
-                      const maxOffsetY = Math.max(0, (drawH - frameH) / 2);
+                      const maxOffsetX = Math.abs(drawW - frameW) / 2;
+                      const maxOffsetY = Math.abs(drawH - frameH) / 2;
                       const tx = panX * maxOffsetX;
                       const ty = panY * maxOffsetY;
 
                       return (
                         <img
                           src={newImageUrl}
-                          alt="Pré-visualização do banner na grade 1024 x 250"
+                          alt="Pré-visualização do banner na grade 764 x 180"
                           draggable={false}
                           onLoad={(e) => {
                             setImgNaturalSize({
-                              w: e.currentTarget.naturalWidth || 1024,
-                              h: e.currentTarget.naturalHeight || 250,
+                              w: e.currentTarget.naturalWidth || 764,
+                              h: e.currentTarget.naturalHeight || 180,
                             });
                           }}
                           style={{
@@ -1544,7 +1912,7 @@ export default function AdminDashboardPage() {
                       );
                     })()}
 
-                    {/* Linhas de grade 1024 x 250 */}
+                    {/* Linhas de grade 764 x 180 */}
                     <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
                       <div className="border-r border-b border-white/25" />
                       <div className="border-r border-b border-white/25" />
@@ -1558,7 +1926,7 @@ export default function AdminDashboardPage() {
                     </div>
 
                     <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white">
-                      1024 × 250 px
+                      764 × 180 px
                     </span>
                   </div>
                 </div>
@@ -1597,7 +1965,62 @@ export default function AdminDashboardPage() {
               </p>
             ) : (
               <div className="mt-4 space-y-3">
-                {banners.map((b, idx) => (
+                {/* Filtro rápido por local de hospedagem */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `Todos (${banners.length})` },
+                      {
+                        id: 'feed-vehicle',
+                        label: `Feed Carros/Veículos (${
+                          banners.filter(
+                            (b) => b.placement === 'feed' && b.listingType !== 'property'
+                          ).length
+                        })`,
+                      },
+                      {
+                        id: 'feed-property',
+                        label: `Feed Imóveis (${
+                          banners.filter(
+                            (b) => b.placement === 'feed' && b.listingType === 'property'
+                          ).length
+                        })`,
+                      },
+                      {
+                        id: 'top',
+                        label: `Topo Principal (${
+                          banners.filter((b) => (b.placement ?? 'top') === 'top').length
+                        })`,
+                      },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBannerListFilter(tab.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        bannerListFilter === tab.id
+                          ? 'bg-logo-purple text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {banners
+                  .map((b, originalIdx) => ({ b, idx: originalIdx }))
+                  .filter(({ b }) => {
+                    if (bannerListFilter === 'all') return true;
+                    if (bannerListFilter === 'top') return (b.placement ?? 'top') === 'top';
+                    if (bannerListFilter === 'feed-vehicle')
+                      return b.placement === 'feed' && b.listingType !== 'property';
+                    if (bannerListFilter === 'feed-property')
+                      return b.placement === 'feed' && b.listingType === 'property';
+                    return true;
+                  })
+                  .map(({ b, idx }) => (
                   <div
                     key={b.id}
                     className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:flex-row sm:items-center"
@@ -1612,9 +2035,22 @@ export default function AdminDashboardPage() {
 
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="truncate text-xs font-extrabold text-slate-900">
-                          {idx + 1}. {b.title}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <p className="truncate text-xs font-extrabold text-slate-900">
+                            {idx + 1}. {b.title}
+                          </p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              (b.placement ?? 'top') === 'top'
+                                ? 'bg-slate-200 text-slate-700'
+                                : b.listingType === 'property'
+                                  ? 'bg-uva-100 text-logo-purple'
+                                  : 'bg-logo-green/35 text-logo-purple-950'
+                            }`}
+                          >
+                            {getBannerTargetLabel(b)}
+                          </span>
+                        </div>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             b.active

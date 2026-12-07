@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface BrandLogoProps {
   brand: string;
@@ -8,121 +8,169 @@ interface BrandLogoProps {
   className?: string;
 }
 
+function normalizeBrandKey(brand: string): string {
+  return brand
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const BRAND_LOGO_FILES: Record<string, string> = {
+  acura: 'Acura.png',
+  agrale: 'Agrale.png',
+  'alfa romeo': 'Alfa Romeo.png',
+  'aston martin': 'ASTON MARTIN.png',
+  audi: 'Audi.png',
+  bmw: 'BMW.png',
+  byd: 'BYD.png',
+  cadillac: 'Cadillac.png',
+  'caoa chery': 'Caoa Chery.png',
+  chery: 'Caoa Chery.png',
+  chana: 'CHANA.png',
+  changan: 'CHANGAN.png',
+  chrysler: 'Chrysler.png',
+  citroen: 'Citroën.png',
+  daewoo: 'Daewoo.png',
+  daihatsu: 'Daihatsu.png',
+  dodge: 'Dodge.png',
+  ferrari: 'Ferrari.png',
+  fiat: 'Fiat.png',
+  ford: 'Ford.png',
+  geely: 'GEELY.png',
+  chevrolet: 'GM - Chevrolet.png',
+  gm: 'GM - Chevrolet.png',
+  'gm chevrolet': 'GM - Chevrolet.png',
+  'great wall': 'GREAT WALL.png',
+  gurgel: 'Gurgel.png',
+  gwm: 'GWM.png',
+  hafei: 'HAFEI.png',
+  honda: 'Honda.png',
+  hyundai: 'Hyundai.png',
+  isuzu: 'Isuzu.png',
+  jac: 'JAC.png',
+  jaguar: 'Jaguar.png',
+  jeep: 'Jeep.png',
+  kia: 'Kia Motors.png',
+  'kia motors': 'Kia Motors.png',
+  lada: 'Lada.png',
+  lamborghini: 'LAMBORGHINI.png',
+  'land rover': 'Land Rover.png',
+  lexus: 'Lexus.png',
+  lifan: 'LIFAN.png',
+  lobini: 'LOBINI.png',
+  lotus: 'Lotus.png',
+  mahindra: 'Mahindra.png',
+  maserati: 'Maserati.png',
+  mazda: 'Mazda.png',
+  mclaren: 'Mclaren.png',
+  'mercedes benz': 'Mercedes-Benz.png',
+  mercedes: 'Mercedes-Benz.png',
+  mercury: 'Mercury.png',
+  mg: 'MG.png',
+  mini: 'MINI.png',
+  mitsubishi: 'Mitsubishi.png',
+  nissan: 'Nissan.png',
+  peugeot: 'Peugeot.png',
+  plymouth: 'Plymouth.png',
+  pontiac: 'Pontiac.png',
+  porsche: 'Porsche.png',
+  ram: 'RAM.png',
+  renault: 'Renault.png',
+  'rolls royce': 'Rolls-Royce.png',
+  rover: 'Rover.png',
+  saab: 'Saab.png',
+  saturn: 'Saturn.png',
+  seat: 'Seat.png',
+  smart: 'smart.png',
+  ssangyong: 'SSANGYONG.png',
+  subaru: 'Subaru.png',
+  suzuki: 'Suzuki.png',
+  toyota: 'Toyota.png',
+  troller: 'Troller.png',
+  volvo: 'Volvo.png',
+  volkswagen: 'VW - VolksWagen.png',
+  vw: 'VW - VolksWagen.png',
+  'vw volkswagen': 'VW - VolksWagen.png',
+  // Marcas de Motos
+  yamaha: 'Yamaha.png',
+  kawasaki: 'Kawasaki.png',
+  ducati: 'Ducati.png',
+  'harley davidson': 'Harley-Davidson.png',
+  triumph: 'Triumph.png',
+  'royal enfield': 'Royal Enfield.png',
+  ktm: 'KTM.png',
+  bajaj: 'Bajaj.png',
+  haojue: 'Haojue.png',
+  shineray: 'Shineray.png',
+  dafra: 'Dafra.png',
+  avelloz: 'Avelloz.png',
+  mottu: 'Mottu.png',
+  zontes: 'Zontes.png',
+  cfmoto: 'CFMoto.png',
+  gasgas: 'GasGas.png',
+  husqvarna: 'Husqvarna.png',
+  'mv agusta': 'MV Agusta.png',
+  aprilia: 'Aprilia.png',
+  piaggio: 'Piaggio.png',
+  indian: 'Indian.png',
+  // Marcas de Caminhões
+  scania: 'Scania.png',
+  daf: 'DAF.png',
+  man: 'MAN.png',
+  shacman: 'Shacman.png',
+  gmc: 'GMC.png',
+  'effa jmc': 'EFFA-JMC.png',
+  effa: 'EFFA-JMC.png',
+};
+
+export function resolveBrandLogoSrc(brand: string): string | null {
+  const key = normalizeBrandKey(brand);
+  if (!key) return null;
+
+  const direct = BRAND_LOGO_FILES[key];
+  if (direct) return encodeURI(`/logos/${direct}`);
+
+  for (const [mapKey, file] of Object.entries(BRAND_LOGO_FILES)) {
+    if (mapKey.length >= 3 && (key.includes(mapKey) || mapKey.includes(key))) {
+      return encodeURI(`/logos/${file}`);
+    }
+  }
+
+  return null;
+}
+
 /**
- * Renderiza o emblema/logo oficial estilizado da marca automotiva com tamanho exato de 30x30 px.
+ * Renderiza o emblema/logo oficial da marca automotiva a partir de /public/logos.
  */
 export function BrandLogo({ brand, size = 30, className = '' }: BrandLogoProps) {
-  const normalized = brand.trim().toLowerCase();
+  const [imgError, setImgError] = useState(false);
+  const logoSrc = resolveBrandLogoSrc(brand);
 
-  if (normalized.includes('toyota')) {
+  useEffect(() => {
+    setImgError(false);
+  }, [logoSrc]);
+
+  if (logoSrc && !imgError) {
     return (
       <div
         style={{ width: size, height: size }}
-        title="Toyota"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-2xs ${className}`}
+        title={brand}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-0.5 shadow-2xs ${className}`}
       >
-        <svg viewBox="0 0 30 30" width={size - 4} height={size - 4} fill="none">
-          <ellipse cx="15" cy="15" rx="12" ry="8.2" stroke="#DC2626" strokeWidth="1.9" />
-          <ellipse cx="15" cy="15" rx="4" ry="8" stroke="#DC2626" strokeWidth="1.7" />
-          <ellipse cx="15" cy="12.2" rx="8.2" ry="3.4" stroke="#DC2626" strokeWidth="1.7" />
-        </svg>
+        <img
+          key={logoSrc}
+          src={logoSrc}
+          alt={brand}
+          onError={() => setImgError(true)}
+          className="h-full w-full object-contain"
+        />
       </div>
     );
   }
 
-  if (normalized.includes('honda')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        title="Honda"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-2xs ${className}`}
-      >
-        <svg viewBox="0 0 30 30" width={size - 4} height={size - 4} fill="none">
-          <rect x="4" y="6" width="22" height="18" rx="4.5" stroke="#0F172A" strokeWidth="1.9" />
-          <path
-            d="M10 9.5L11.2 20.5M20 9.5L18.8 20.5M10.7 15H19.3"
-            stroke="#0F172A"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
-    );
-  }
-
-  if (normalized.includes('volkswagen') || normalized === 'vw') {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        title="Volkswagen"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-2xs ${className}`}
-      >
-        <svg viewBox="0 0 30 30" width={size - 4} height={size - 4} fill="none">
-          <circle cx="15" cy="15" r="11.5" stroke="#1D4ED8" strokeWidth="1.9" />
-          <path
-            d="M10.2 7.5L15 16.5L19.8 7.5M7.5 11.5L12.3 22L15 16.8L17.7 22L22.5 11.5"
-            stroke="#1D4ED8"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-    );
-  }
-
-  if (normalized.includes('hyundai')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        title="Hyundai"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-2xs ${className}`}
-      >
-        <svg viewBox="0 0 30 30" width={size - 4} height={size - 4} fill="none">
-          <ellipse cx="15" cy="15" rx="12" ry="8" stroke="#0369A1" strokeWidth="1.9" />
-          <path
-            d="M10 19.5L12.5 10.5M17.5 19.5L20 10.5M11.2 15.2C13.5 14 16.5 14 18.8 14.8"
-            stroke="#0369A1"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
-    );
-  }
-
-  if (normalized.includes('jeep')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        title="Jeep"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-uva-700 text-[9px] font-black tracking-tighter text-white shadow-2xs ${className}`}
-      >
-        JEEP
-      </div>
-    );
-  }
-
-  if (normalized.includes('chevrolet') || normalized.includes('gm')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        title="Chevrolet"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-2xs ${className}`}
-      >
-        <svg viewBox="0 0 30 30" width={size - 4} height={size - 4} fill="none">
-          <path
-            d="M4 13.2H11.5V10.5H18.5V13.2H26L24.4 16.8H18.5V19.5H11.5V16.8H5.6L4 13.2Z"
-            fill="#D97706"
-            stroke="#B45309"
-            strokeWidth="1.2"
-          />
-        </svg>
-      </div>
-    );
-  }
-
-  const initials = brand.slice(0, 2).toUpperCase();
+  const initials = brand.trim().slice(0, 2).toUpperCase();
   return (
     <div
       style={{ width: size, height: size }}

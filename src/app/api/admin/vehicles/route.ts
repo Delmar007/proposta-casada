@@ -25,15 +25,18 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const vehicleId = String(body.vehicleId ?? '').trim();
-    const action = body.action as 'approve' | 'pause' | 'delete';
+    const action = body.action as 'approve' | 'pause' | 'delete' | 'update_images';
 
-    if (!vehicleId || !['approve', 'pause', 'delete'].includes(action)) {
+    if (!vehicleId || !['approve', 'pause', 'delete', 'update_images'].includes(action)) {
       return NextResponse.json({ error: 'Parâmetros inválidos.' }, { status: 400 });
     }
 
     const store = getMarketplaceStore();
     if (body.vehicle && typeof body.vehicle === 'object' && body.vehicle.id === vehicleId) {
       store.upsertVehicleFromClient(body.vehicle);
+    }
+    if (action === 'update_images') {
+      return NextResponse.json({ ok: true, vehicleId });
     }
     const result = store.moderateVehicleListing(vehicleId, action);
     return NextResponse.json(result);

@@ -170,7 +170,11 @@ export default function MeusAnunciosPage() {
     setEditVersion(v.version ?? '');
     setEditManufactureYear(String(v.manufactureYear ?? ''));
     setEditModelYear(String(v.modelYear ?? ''));
-    setEditMileage(String(v.mileage ?? ''));
+    setEditMileage(
+      typeof v.mileage === 'number' && !Number.isNaN(v.mileage)
+        ? v.mileage.toLocaleString('pt-BR')
+        : ''
+    );
     setEditEngine(v.engine ?? '');
     setEditFuel(v.fuel ?? '');
     setEditTransmission(v.transmission ?? '');
@@ -221,7 +225,7 @@ export default function MeusAnunciosPage() {
       version: editVersion.trim() || original.version,
       manufactureYear: Number(editManufactureYear) || original.manufactureYear,
       modelYear: Number(editModelYear) || original.modelYear,
-      mileage: Number(editMileage) || 0,
+      mileage: Number(editMileage.replace(/\D/g, '')) || 0,
       engine: editEngine.trim() || undefined,
       fuel: editFuel.trim() || original.fuel,
       transmission: editTransmission.trim() || original.transmission,
@@ -628,9 +632,14 @@ export default function MeusAnunciosPage() {
                           KM / Horas
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="numeric"
                           value={editMileage}
-                          onChange={(e) => setEditMileage(e.target.value)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '');
+                            setEditMileage(digits ? Number(digits).toLocaleString('pt-BR') : '');
+                          }}
+                          placeholder="Ex: 35.000"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold focus:border-logo-purple focus:bg-white focus:outline-none"
                         />
                       </div>

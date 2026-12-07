@@ -92,37 +92,87 @@ function formatDealTypesLabel(dealTypes?: PublicVehicle['dealTypes']): string {
   return dealTypes.map((d) => DEAL_TYPE_LABELS[d] ?? d).join(' • ');
 }
 
-function renderHighlightFlags(highlights?: string[]) {
+function HighlightFlags({ highlights }: { highlights?: string[] }) {
+  const [activeBadge, setActiveBadge] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const handledByTouchRef = useRef(false);
+
+  useEffect(() => {
+    if (!activeBadge) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setActiveBadge(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [activeBadge]);
+
   if (!highlights || highlights.length === 0) return null;
+
+  const iconClass = 'h-6 w-6 md:h-[21px] md:w-[21px]';
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {highlights.map((badge) => {
+    <div ref={containerRef} className="flex flex-wrap items-center gap-2">
+      {highlights.map((badge, idx) => {
+        const isActive = activeBadge === badge;
         const icon =
           badge === 'Garantia de fábrica' ? (
-            <ShieldCheck className="h-3.5 w-3.5" />
+            <ShieldCheck className={iconClass} />
           ) : badge === 'Único dono' ? (
-            <UserCheck className="h-3.5 w-3.5" />
+            <UserCheck className={iconClass} />
           ) : badge === 'Revisado na concessionária' ? (
-            <Wrench className="h-3.5 w-3.5" />
+            <Wrench className={iconClass} />
           ) : badge === 'Nunca bateu' ? (
-            <BadgeCheck className="h-3.5 w-3.5" />
+            <BadgeCheck className={iconClass} />
           ) : badge === 'Vistoria cautelar' ? (
-            <ClipboardCheck className="h-3.5 w-3.5" />
+            <ClipboardCheck className={iconClass} />
           ) : (
-            <Gauge className="h-3.5 w-3.5" />
+            <Gauge className={iconClass} />
           );
+
+        const tooltipAlignClass =
+          idx === 0
+            ? 'left-0 md:left-1/2 md:-translate-x-1/2'
+            : idx === highlights.length - 1 && highlights.length >= 4
+              ? 'right-0 md:left-1/2 md:right-auto md:-translate-x-1/2'
+              : 'left-1/2 -translate-x-1/2';
+
         return (
-          <div
+          <button
             key={badge}
+            type="button"
             title={badge}
             aria-label={badge}
-            className="group relative inline-flex h-6 w-6 cursor-default items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs transition hover:bg-emerald-700"
+            aria-pressed={isActive}
+            onPointerDown={(e) => {
+              if (e.pointerType !== 'mouse') {
+                handledByTouchRef.current = true;
+                setActiveBadge((prev) => (prev === badge ? null : badge));
+              }
+            }}
+            onClick={() => {
+              if (handledByTouchRef.current) {
+                handledByTouchRef.current = false;
+                return;
+              }
+              setActiveBadge((prev) => (prev === badge ? null : badge));
+            }}
+            className={`group relative inline-flex h-10 w-10 touch-manipulation select-none items-center justify-center rounded-xl bg-logo-green text-logo-purple-950 shadow-2xs transition hover:bg-logo-green-hover focus:outline-none md:h-9 md:w-9 ${
+              isActive ? 'bg-logo-green-hover ring-2 ring-logo-purple/40' : ''
+            }`}
           >
             {icon}
-            <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10px] font-bold text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100">
+            <span
+              className={`pointer-events-none absolute bottom-full z-30 mb-1.5 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-bold text-white shadow-md transition-opacity md:px-2 md:text-[10px] ${tooltipAlignClass} ${
+                isActive
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+              }`}
+            >
               {badge}
             </span>
-          </div>
+          </button>
         );
       })}
     </div>
@@ -174,6 +224,9 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
 
   const fav = isFavorite(vehicle.id);
   const isLocked = vehicle.status === 'negotiation_locked';
+  const isProperty =
+    vehicle.listingType === 'property' ||
+    ['Residências', 'Comerciais', 'Rurais'].includes(vehicle.category ?? '');
 
   // Movimenta o carrossel de miniaturas (vertical no desktop, horizontal no mobile) e alterna a imagem ativa
   const handleCarouselStep = (direction: -1 | 1) => {
@@ -284,13 +337,13 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         viewMode === 'vertical' ? '' : 'md:hidden'
       }`}
     >
-        {/* FOTO ARREDONDADA NO TOPO (com setas esquerda/direita) */}
-        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-2xl bg-slate-900">
+        {/* FOTO ARREDONDADA NO TOPO (altura natural sem espaço sobrando e sem cortar vertical/horizontal) */}
+        <div className="relative flex w-full shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white">
           <img
             src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
             alt={`${vehicle.brand} ${specs.model} - Foto ${activeImageIdx + 1}`}
             onClick={() => setShowGalleryModal(true)}
-            className="h-full w-full cursor-zoom-in object-cover object-center transition-all duration-300"
+            className="h-auto max-h-[340px] w-full cursor-zoom-in rounded-2xl object-contain object-top transition-all duration-300"
           />
 
           <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
@@ -349,29 +402,14 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           </div>
         </div>
 
-        {/* TÍTULO + PREÇO FIPE (estilo modelo) */}
-        <div className="flex items-start justify-between gap-2 px-0.5">
-          <div className="min-w-0">
-            <h3 className="truncate text-[15px] font-extrabold leading-tight text-slate-900">
-              {vehicle.brand} {specs.model}
-            </h3>
-            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
-              {specs.version} • {vehicle.manufactureYear}/{vehicle.modelYear}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(`/vehicles/${vehicle.id}`)}
-            className="shrink-0 text-right transition hover:opacity-80"
-            title="Ver detalhes e tabela FIPE"
-          >
-            <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-              FIPE
-            </span>
-            <span className="text-[15px] font-black leading-none text-slate-900">
-              {formatCompactBRL(vehicle.fipePrice)}
-            </span>
-          </button>
+        {/* TÍTULO */}
+        <div className="min-w-0 px-0.5">
+          <h3 className="truncate text-[15px] font-extrabold leading-tight text-slate-900">
+            {vehicle.brand} {specs.model}
+          </h3>
+          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+            {specs.version} • {vehicle.manufactureYear}/{vehicle.modelYear}
+          </p>
         </div>
 
         {/* 4 CHIPS CINZAS ARREDONDADOS COM ÍCONES (KM, Combustível, Motor, Tração) */}
@@ -406,8 +444,8 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           ))}
         </div>
 
-        {/* BANDEIRINHAS VERDES (apenas ícone branco; nome aparece ao passar o cursor) */}
-        {renderHighlightFlags(vehicle.highlights)}
+        {/* BANDEIRINHAS VERDE LIMÃO (nome aparece ao tocar no mobile ou passar o cursor no desktop) */}
+        <HighlightFlags highlights={vehicle.highlights} />
 
         {/* LOCALIZAÇÃO + ACEITO */}
         <div className="space-y-1 px-0.5">
@@ -431,22 +469,45 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
             </div>
           ) : (
             <>
-              <p className="text-center text-[14px] font-black uppercase tracking-wide text-logo-purple">
-                FAÇA A SUA PROPOSTA
-              </p>
-              <div className="grid grid-cols-3 grid-rows-3 gap-1 rounded-xl bg-[#f3f4f6] p-1.5">
+              <div className="grid grid-cols-3 items-stretch gap-2">
+                <button
+                  type="button"
+                  onClick={() => router.push(`/vehicles/${vehicle.id}`)}
+                  className="col-span-2 flex flex-col items-center justify-center rounded-lg bg-logo-purple px-2.5 py-2 text-center leading-tight text-white shadow-2xs transition hover:bg-logo-purple-light md:py-1.5"
+                  title="Referência Tabela FIPE"
+                >
+                  <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wide text-logo-green">
+                    <Flame className="h-3 w-3 shrink-0" />
+                    PREÇO FIPE
+                  </span>
+                  <span className="whitespace-nowrap text-[14px] font-black text-white">
+                    {formatBRL(vehicle.fipePrice)}
+                  </span>
+                </button>
+                <p className="col-span-1 flex flex-col justify-center py-2 text-center text-[12px] font-black uppercase leading-tight tracking-wide text-logo-purple md:py-1.5">
+                  <span>FAÇA A SUA</span>
+                  <span>PROPOSTA</span>
+                </p>
+              </div>
+              <div
+                className={`grid grid-cols-3 grid-rows-3 gap-1 rounded-xl p-1.5 ${
+                  isProperty ? 'bg-logo-purple' : 'bg-logo-green'
+                }`}
+              >
                 {Array.from({ length: 9 }, (_, idx) => {
                   const item = proposals[idx];
                   const isWinner = idx === 0 && Boolean(item);
                   return (
                     <div
                       key={idx}
-                      className={`flex h-6 items-center justify-center rounded-lg border px-1 text-center text-[10.5px] font-bold transition ${
+                      className={`flex h-[27px] items-center justify-center rounded-lg border px-1 text-center text-[10.5px] font-bold transition md:h-6 ${
                         isWinner
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                          ? isProperty
+                            ? 'border-logo-green bg-logo-green text-logo-purple-950'
+                            : 'border-logo-purple bg-logo-purple text-white'
                           : item
-                          ? 'border-logo-green/60 bg-logo-green/25 text-slate-900'
-                          : 'border-dashed border-slate-300/80 bg-white/80 text-slate-400'
+                            ? 'border-white/70 bg-white text-slate-900'
+                            : 'border-dashed border-white/50 bg-white/90 text-slate-400'
                       }`}
                     >
                       {item ? formatCompactBRL(item.amount) : ''}
@@ -468,17 +529,17 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                   onChange={handleProposalInputChange}
                   onBlur={handleProposalInputBlur}
                   onFocus={handleProposalInputFocus}
-                  placeholder="Valor da proposta R$"
-                  aria-label="Valor da proposta R$"
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8f9fa] px-3 text-[13px] font-bold text-slate-900 placeholder:text-[12px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-purple focus:bg-white focus:outline-none"
+                  placeholder="Insira Sua Proposta Aqui"
+                  aria-label="Insira Sua Proposta Aqui"
+                  className="h-10 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[16px] font-bold text-slate-900 placeholder:text-[13px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30 md:h-9 md:text-[13px] md:placeholder:text-[12px]"
                 />
 
-                <div className="flex items-center gap-2">
-                  <div className="grid h-10 flex-1 grid-cols-2 overflow-hidden rounded-xl shadow-xs">
+                <div className="relative w-full">
+                  <div className="grid h-11 w-full grid-cols-2 overflow-hidden rounded-xl shadow-xs md:h-10">
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="flex items-center justify-center bg-logo-green px-2 text-center text-[10.5px] font-extrabold uppercase tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                      className="flex items-center justify-center bg-logo-green pl-2 pr-5 text-center text-[12px] font-extrabold uppercase leading-tight tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
                     >
                       {submitting ? 'SALVANDO...' : 'SALVAR PROPOSTA'}
                     </button>
@@ -490,7 +551,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                           openAuthModal();
                         }
                       }}
-                      className="flex items-center justify-center bg-logo-purple px-2 text-center text-[10.5px] font-extrabold uppercase tracking-tight text-white transition hover:bg-logo-purple-light"
+                      className="flex items-center justify-center bg-logo-purple pl-5 pr-2 text-center text-[12px] font-extrabold uppercase leading-tight tracking-tight text-white transition hover:bg-logo-purple-light"
                     >
                       PROPOR PERMUTA
                     </Link>
@@ -499,15 +560,20 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                   <button
                     type="button"
                     onClick={() => toggleFavorite(vehicle.id)}
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
-                      fav
-                        ? 'border-red-300 bg-red-50 text-red-600'
-                        : 'border-slate-200 bg-white text-logo-purple hover:border-logo-purple/40 hover:bg-slate-50'
-                    }`}
+                    style={{
+                      background: 'linear-gradient(90deg, #4d0174 50%, #92d40a 50%)',
+                    }}
+                    className="absolute left-1/2 top-1/2 z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full p-[2.5px] shadow-md transition hover:scale-105"
                     title={fav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
                     aria-label={fav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
                   >
-                    <Heart className={`h-4 w-4 ${fav ? 'fill-red-600 text-red-600' : ''}`} />
+                    <span
+                      className={`flex h-full w-full items-center justify-center rounded-full transition ${
+                        fav ? 'bg-red-50 text-red-600' : 'bg-white text-logo-purple'
+                      }`}
+                    >
+                      <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-red-600 text-red-600' : ''}`} />
+                    </span>
                   </button>
                 </div>
               </form>
@@ -521,13 +587,14 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
     <article
       className="hidden w-full gap-3 rounded-[24px] border border-logo-purple/25 bg-white p-3 shadow-sm transition hover:shadow-lg md:flex md:flex-row md:items-stretch"
     >
-      {/* PARTE 1 (ESQUERDA): Foto arredondada limpa com setas esquerda/direita (sem menu lateral) */}
-      <div className="relative h-[222px] w-[252px] shrink-0 overflow-hidden rounded-2xl bg-slate-900">
+      {/* PARTE 1 (ESQUERDA): Foto encostada no topo (fundo branco, sem cortes) + 6 bandeirinhas logo abaixo */}
+      <div className="flex w-[280px] shrink-0 flex-col gap-2">
+      <div className="relative h-[220px] w-full overflow-hidden rounded-2xl bg-white">
         <img
           src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
           alt={`${vehicle.brand} ${specs.model} - Foto ${activeImageIdx + 1}`}
           onClick={() => setShowGalleryModal(true)}
-          className="h-full w-full cursor-zoom-in object-cover object-center transition-all duration-300"
+          className="h-full w-full cursor-zoom-in object-contain object-top transition-all duration-300"
         />
 
         <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
@@ -586,6 +653,10 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
         </div>
       </div>
 
+      {/* Bandeirinhas verde limão abaixo da foto (todas as 6 opções cabem em 1 linha) */}
+      <HighlightFlags highlights={vehicle.highlights} />
+      </div>
+
       {/* PARTE 2 (MEIO): Título + 4 chips cinzas (2 em cima, 2 em baixo) + localização e Aceito */}
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-0.5">
         <div className="min-w-0">
@@ -630,9 +701,6 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           ))}
         </div>
 
-        {/* Bandeirinhas verdes (apenas ícone branco; nome aparece ao passar o cursor) */}
-        {renderHighlightFlags(vehicle.highlights)}
-
         {/* Localização + Aceito */}
         <div className="space-y-0.5">
           <div className="flex items-center gap-1 text-[11.5px] font-bold text-logo-purple">
@@ -659,23 +727,31 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-1.5">
+            <div className="grid grid-cols-3 items-stretch gap-1.5">
               <button
                 type="button"
                 onClick={() => router.push(`/vehicles/${vehicle.id}`)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-logo-purple px-2 py-1 text-[10px] font-black text-white shadow-2xs transition hover:bg-logo-purple-light"
+                className="col-span-2 flex flex-col items-center justify-center rounded-lg bg-logo-purple px-1.5 py-1 text-center leading-tight text-white shadow-2xs transition hover:bg-logo-purple-light"
                 title="Referência Tabela FIPE"
               >
-                <Flame className="h-3 w-3 text-logo-green" />
-                <span>{formatCompactBRL(vehicle.fipePrice)}</span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide text-logo-green">
+                  <Flame className="h-3 w-3 shrink-0" />
+                  PREÇO FIPE
+                </span>
+                <span className="whitespace-nowrap text-[12px] font-black text-white">
+                  {formatBRL(vehicle.fipePrice)}
+                </span>
               </button>
-              <p className="ml-auto text-center text-[11px] font-black uppercase leading-tight tracking-wide text-logo-purple">
-                FAÇA A SUA
-                <br />
-                PROPOSTA
+              <p className="col-span-1 flex flex-col justify-center py-1 text-center text-[10.5px] font-black uppercase leading-tight tracking-wide text-logo-purple">
+                <span>FAÇA A SUA</span>
+                <span>PROPOSTA</span>
               </p>
             </div>
-            <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 rounded-2xl bg-[#f3f4f6] p-1.5">
+            <div
+              className={`grid flex-1 grid-cols-3 grid-rows-3 gap-1 rounded-2xl p-1.5 ${
+                isProperty ? 'bg-logo-purple' : 'bg-logo-green'
+              }`}
+            >
               {Array.from({ length: 9 }, (_, idx) => {
                 const item = proposals[idx];
                 const isWinner = idx === 0 && Boolean(item);
@@ -684,10 +760,12 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                     key={idx}
                     className={`flex min-h-[30px] items-center justify-center rounded-lg border px-1 text-center text-[10px] font-bold transition md:min-h-0 ${
                       isWinner
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                        ? isProperty
+                          ? 'border-logo-green bg-logo-green text-logo-purple-950'
+                          : 'border-logo-purple bg-logo-purple text-white'
                         : item
-                        ? 'border-logo-green/60 bg-logo-green/25 text-slate-900'
-                        : 'border-dashed border-slate-300/80 bg-white/80 text-slate-400'
+                          ? 'border-white/70 bg-white text-slate-900'
+                          : 'border-dashed border-white/50 bg-white/90 text-slate-400'
                     }`}
                     title={
                       isWinner
@@ -716,17 +794,17 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                 onChange={handleProposalInputChange}
                 onBlur={handleProposalInputBlur}
                 onFocus={handleProposalInputFocus}
-                placeholder="Valor da proposta R$"
-                aria-label="Valor da proposta R$"
-                className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8f9fa] px-3 text-[13px] font-bold text-slate-900 placeholder:text-[12px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-purple focus:bg-white focus:outline-none"
+                placeholder="Insira Sua Proposta Aqui"
+                aria-label="Insira Sua Proposta Aqui"
+                className="h-9 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[13px] font-bold text-slate-900 placeholder:text-[12px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30"
               />
 
-              <div className="flex items-center gap-1.5">
-                <div className="grid h-10 flex-1 grid-cols-2 overflow-hidden rounded-xl shadow-xs">
+              <div className="relative w-full">
+                <div className="grid h-10 w-full grid-cols-2 overflow-hidden rounded-xl shadow-xs">
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex items-center justify-center bg-logo-green px-1 text-center text-[10px] font-extrabold uppercase leading-tight tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                    className="flex items-center justify-center bg-logo-green pl-1 pr-4 text-center text-[11px] font-extrabold uppercase leading-tight tracking-tight text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
                   >
                     {submitting ? 'SALVANDO...' : 'SALVAR PROPOSTA'}
                   </button>
@@ -738,7 +816,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                         openAuthModal();
                       }
                     }}
-                    className="flex items-center justify-center bg-logo-purple px-1 text-center text-[10px] font-extrabold uppercase leading-tight tracking-tight text-white transition hover:bg-logo-purple-light"
+                    className="flex items-center justify-center bg-logo-purple pl-4 pr-1 text-center text-[11px] font-extrabold uppercase leading-tight tracking-tight text-white transition hover:bg-logo-purple-light"
                   >
                     PROPOR PERMUTA
                   </Link>
@@ -747,15 +825,20 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                 <button
                   type="button"
                   onClick={() => toggleFavorite(vehicle.id)}
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
-                    fav
-                      ? 'border-red-300 bg-red-50 text-red-600'
-                      : 'border-slate-200 bg-white text-logo-purple hover:border-logo-purple/40 hover:bg-slate-50'
-                  }`}
+                  style={{
+                    background: 'linear-gradient(90deg, #4d0174 50%, #92d40a 50%)',
+                  }}
+                  className="absolute left-1/2 top-1/2 z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full p-[2.5px] shadow-md transition hover:scale-105"
                   title={fav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
                   aria-label={fav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
                 >
-                  <Heart className={`h-4 w-4 ${fav ? 'fill-red-600 text-red-600' : ''}`} />
+                  <span
+                    className={`flex h-full w-full items-center justify-center rounded-full transition ${
+                      fav ? 'bg-red-50 text-red-600' : 'bg-white text-logo-purple'
+                    }`}
+                  >
+                    <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-red-600 text-red-600' : ''}`} />
+                  </span>
                 </button>
               </div>
             </form>
@@ -795,15 +878,15 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
 
           {/* Conteúdo: Altura natural da foto horizontal (sem espaços em cima/embaixo) + Carrossel à direita */}
           <div className="flex min-h-0 flex-col landscape:flex-row md:flex-row">
-            <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
+            <div className="relative flex min-h-[55vh] flex-1 items-center justify-center overflow-hidden bg-black p-2">
               <img
                 src={galleryImages[activeImageIdx] ?? vehicle.imageUrl}
                 alt={`Foto ${activeImageIdx + 1}`}
                 style={{ transform: `rotate(${imageRotation}deg)` }}
-                className={`block transition-transform duration-300 ${
+                className={`block object-contain transition-transform duration-300 ${
                   imageRotation % 180 !== 0
-                    ? 'max-h-[65vw] max-w-[65vh] object-contain md:max-h-[540px] md:max-w-[540px]'
-                    : 'h-auto max-h-[78vh] w-full object-cover'
+                    ? 'max-h-[65vw] max-w-[65vh] md:max-h-[540px] md:max-w-[540px]'
+                    : 'h-auto max-h-[78vh] w-auto max-w-full'
                 }`}
               />
 
@@ -887,7 +970,8 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
               <span>
                 {vehicle.listingType === 'property'
                   ? 'Informações do Imóvel'
-                  : 'Acessórios & Informações do Veículo'}
+                  : 'Acessórios & Informações do Veículo'}{' '}
+                <span className="font-extrabold text-logo-green">(Click Aqui)</span>
               </span>
               {showModalInfoTab ? (
                 <ChevronUp className="h-4 w-4 text-logo-green" />

@@ -70,6 +70,9 @@ export interface PublicVehicle {
   builtAreaM2?: number;
   bedrooms?: number;
   bathrooms?: number;
+  suites?: number;
+  livingRooms?: number;
+  kitchens?: number;
   parkingSpaces?: number;
   condoFee?: number;
   iptu?: number;

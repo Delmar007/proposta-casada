@@ -22,6 +22,9 @@ import {
 } from '@/components/TradeInPhotoUploader';
 import { BRAZIL_STATES, getCitiesByUF } from '@/lib/geo/brazil-locations';
 import { loadClientVehicles } from '@/lib/vehicles/vehicle-client-store';
+import { PRODUCT_CATEGORIES } from '@/lib/domain/categories';
+
+const PROPERTY_CATEGORIES = ['Residências', 'Comerciais', 'Rurais'] as const;
 
 const TRANSMISSION_OPTIONS = [
   'Automático',
@@ -53,14 +56,10 @@ export default function VehicleDetailPage() {
   const searchParams = useSearchParams();
   const { userId, isAuthenticated, openAuthModal } = useActiveUser();
 
-  const initialModality =
-    searchParams.get('modality') === 'cash_only'
-      ? 'cash_only'
-      : 'trade_in_plus_cash';
-
   const [vehicle, setVehicle] = useState<PublicVehicle | null>(null);
   const [loading, setLoading] = useState(true);
-  const [modality, setModality] = useState<NegotiationModality>(initialModality);
+  const [modality] = useState<NegotiationModality>('trade_in_plus_cash');
+  const [tradeInCategory, setTradeInCategory] = useState<string>('Carros');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submittedNegotiation, setSubmittedNegotiation] = useState<{
@@ -296,7 +295,7 @@ export default function VehicleDetailPage() {
                 version,
                 manufactureYear: Number(manufactureYear),
                 modelYear: Number(manufactureYear) || new Date().getFullYear(),
-                mileage: Number(mileage),
+                mileage: Number(mileage.replace(/\D/g, '')) || 0,
                 fuel,
                 transmission,
                 color: `Tração ${traction}`,
@@ -306,7 +305,7 @@ export default function VehicleDetailPage() {
               },
               cashComplement: parseCurrencyBRL(cashComplement),
               messageText: [
-                `Nº de proprietário: ${ownerCount} • Avaliação do veículo (0 a 10): Lata ${ratingLata}/10 • Motor ${ratingMotor}/10 • Interna ${ratingInterna}/10 • Pneus ${ratingPneus}/10`,
+                `Categoria da permuta: ${tradeInCategory} • Nº de proprietário: ${ownerCount} • Avaliação do veículo (0 a 10): Lata ${ratingLata}/10 • Motor ${ratingMotor}/10 • Interna ${ratingInterna}/10 • Pneus ${ratingPneus}/10`,
                 tradeInMessage.trim(),
               ]
                 .filter(Boolean)
@@ -507,19 +506,13 @@ export default function VehicleDetailPage() {
           </div>
         </div>
 
-        {/* Coluna Direita: Modalidades de Negociação */}
+        {/* Coluna Direita: Cadastro do Veículo a Ser Permutado */}
         <div className="lg:col-span-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <div className="mb-5 flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Modalidades de Negociação
-                </h2>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-700">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Identidade Anônima
-              </span>
+            <div className="mb-5 border-b border-slate-100 pb-3">
+              <h2 className="text-lg font-bold text-slate-900">
+                Cadastro do Veículo a Ser Permutado
+              </h2>
             </div>
 
             {isLocked ? (
@@ -535,50 +528,40 @@ export default function VehicleDetailPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setModality('cash_only')}
-                    className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
-                      modality === 'cash_only'
-                        ? 'border-uva-700 bg-uva-700 text-white'
-                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Banknote className="mt-0.5 h-4 w-4 shrink-0" />
-                    <div className="leading-tight">
-                      <p className="text-xs font-bold">A) Somente em dinheiro</p>
-                      <p
-                        className={`mt-0.5 text-[11px] ${
-                          modality === 'cash_only' ? 'text-slate-300' : 'text-slate-500'
-                        }`}
-                      >
-                        Proposta direta à vista ou financiada sem veículo na troca.
-                      </p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModality('trade_in_plus_cash')}
-                    className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
-                      modality === 'trade_in_plus_cash'
-                        ? 'border-uva-700 bg-uva-700 text-white'
-                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Repeat className="mt-0.5 h-4 w-4 shrink-0" />
-                    <div className="leading-tight">
-                      <p className="text-xs font-bold">B) Veículo na permuta + dinheiro</p>
-                      <p
-                        className={`mt-0.5 text-[11px] ${
-                          modality === 'trade_in_plus_cash' ? 'text-slate-300' : 'text-slate-500'
-                        }`}
-                      >
-                        Ofereça seu veículo + complemento em dinheiro com até 6 fotos.
-                      </p>
-                    </div>
-                  </button>
+                {/* Categorias (3 colunas x 4 linhas; última linha com Residências, Comerciais, Rurais) */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                    Categorias
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PRODUCT_CATEGORIES.map((cat) => {
+                      const selected = tradeInCategory === cat;
+                      const isPropCat = (PROPERTY_CATEGORIES as readonly string[]).includes(cat);
+                      const isLongLabel = cat === 'Triciclos/Quadriciclos/UTVs';
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setTradeInCategory(cat)}
+                          className={`rounded-xl border py-2 font-bold transition ${
+                            isLongLabel
+                              ? 'px-1 text-[10px] leading-tight'
+                              : 'px-2 text-xs sm:text-[13px]'
+                          } ${
+                            isPropCat
+                              ? selected
+                                ? 'border-logo-purple-950 bg-logo-purple text-white ring-2 ring-logo-green shadow-sm'
+                                : 'border-logo-purple bg-logo-purple/90 text-white hover:bg-logo-purple-light'
+                              : selected
+                                ? 'border-logo-green-hover bg-logo-green text-logo-purple-950 ring-2 ring-logo-purple shadow-sm'
+                                : 'border-logo-green-hover/60 bg-logo-green/85 text-logo-purple-950 hover:bg-logo-green'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {modality === 'cash_only' ? (
@@ -727,10 +710,15 @@ export default function VehicleDetailPage() {
                           Kilometragem
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="numeric"
                           required
                           value={mileage}
-                          onChange={(e) => setMileage(e.target.value)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '');
+                            setMileage(digits ? Number(digits).toLocaleString('pt-BR') : '');
+                          }}
+                          placeholder="Ex: 35.000"
                           className={`w-full rounded-lg border px-3 py-2 text-sm transition ${
                             (selectedFipeBrandCode && selectedFipeModelCode) ||
                             (brand.trim() && model.trim())

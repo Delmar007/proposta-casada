@@ -1,4 +1,6 @@
 export type BannerTransitionType = 'top-to-bottom' | 'side-to-side' | 'fade';
+export type BannerPlacement = 'top' | 'feed';
+export type BannerListingScope = 'all' | 'vehicle' | 'property';
 
 export interface BannerItem {
   id: string;
@@ -9,6 +11,95 @@ export interface BannerItem {
   durationSeconds: number;
   active: boolean;
   createdAt: string;
+  placement?: BannerPlacement;
+  listingType?: BannerListingScope;
+  category?: string;
+  subcategory?: string;
+}
+
+export function getBannerTargetLabel(banner: BannerItem): string {
+  if ((banner.placement ?? 'top') === 'top') {
+    return 'Topo Principal (764×180)';
+  }
+  if (banner.category && banner.subcategory) {
+    return `Feed • ${banner.category} → ${banner.subcategory}`;
+  }
+  if (banner.category) {
+    return `Feed • ${banner.category}`;
+  }
+  if (banner.listingType === 'property') {
+    return 'Feed • Página Principal Imóveis';
+  }
+  if (banner.listingType === 'vehicle') {
+    return 'Feed • Página Principal Carros';
+  }
+  return 'Feed • Geral (Todas as Páginas)';
+}
+
+function normBannerText(s?: string | null): string {
+  return (s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Seleciona os banners rotativos do feed (764x180) segmentados por:
+ * 1) Categoria + Subcategoria exata (ex.: Carros → Sedã, Residências → Casa)
+ * 2) Categoria exata (ex.: Carros, Motos, Residências)
+ * 3) Página principal da seção (Carros ou Imóveis)
+ * 4) Geral (todas as páginas)
+ */
+export function getMatchingFeedBanners(
+  banners: BannerItem[],
+  opts: {
+    sidebarMode: 'vehicle' | 'property';
+    activeCategory?: string | null;
+    activeSubcategory?: string | null;
+  }
+): BannerItem[] {
+  const activeFeed = banners.filter(
+    (b) => b.active && b.imageUrl && b.placement === 'feed'
+  );
+  if (activeFeed.length === 0) return [];
+
+  const normCat = normBannerText(opts.activeCategory);
+  const normSub = normBannerText(opts.activeSubcategory);
+
+  // 1. Categoria + Subcategoria específica
+  if (normCat && normSub) {
+    const exactSub = activeFeed.filter(
+      (b) => normBannerText(b.category) === normCat && normBannerText(b.subcategory) === normSub
+    );
+    if (exactSub.length > 0) return exactSub;
+  }
+
+  // 2. Categoria específica (sem subcategoria)
+  if (normCat) {
+    const exactCat = activeFeed.filter(
+      (b) => normBannerText(b.category) === normCat && !normBannerText(b.subcategory)
+    );
+    if (exactCat.length > 0) return exactCat;
+  }
+
+  // 3. Página principal da seção (Carros ou Imóveis)
+  const sectionMain = activeFeed.filter(
+    (b) =>
+      b.listingType === opts.sidebarMode &&
+      !normBannerText(b.category) &&
+      !normBannerText(b.subcategory)
+  );
+  if (sectionMain.length > 0) return sectionMain;
+
+  // 4. Fallback geral do feed
+  const general = activeFeed.filter(
+    (b) =>
+      (!b.listingType || b.listingType === 'all') &&
+      !normBannerText(b.category) &&
+      !normBannerText(b.subcategory)
+  );
+  return general;
 }
 
 const STORAGE_KEY = 'mp_custom_banners';
@@ -190,15 +281,15 @@ export function renderPositionedBannerToDataUrl(
   imageUrl: string,
   panX: number,
   panY: number,
-  zoom: number
+  zoom: number,
+  targetWidth = 764,
+  targetHeight = 180
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onerror = () => reject(new Error('Não foi possível processar a imagem do banner.'));
     img.onload = () => {
-      const targetWidth = 1024;
-      const targetHeight = 250;
       const canvas = document.createElement('canvas');
       canvas.width = targetWidth;
       canvas.height = targetHeight;
@@ -209,19 +300,19 @@ export function renderPositionedBannerToDataUrl(
       }
 
       const baseScale = Math.max(targetWidth / img.width, targetHeight / img.height);
-      const scale = baseScale * Math.max(1, zoom);
+      const scale = baseScale * Math.max(0.2, zoom);
       const drawW = img.width * scale;
       const drawH = img.height * scale;
 
-      const maxOffsetX = Math.max(0, (drawW - targetWidth) / 2);
-      const maxOffsetY = Math.max(0, (drawH - targetHeight) / 2);
+      const maxOffsetX = Math.abs(drawW - targetWidth) / 2;
+      const maxOffsetY = Math.abs(drawH - targetHeight) / 2;
       const clampedPanX = Math.max(-1, Math.min(1, panX));
       const clampedPanY = Math.max(-1, Math.min(1, panY));
 
       const x = (targetWidth - drawW) / 2 + clampedPanX * maxOffsetX;
       const y = (targetHeight - drawH) / 2 + clampedPanY * maxOffsetY;
 
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, targetWidth, targetHeight);
       ctx.drawImage(img, x, y, drawW, drawH);
 

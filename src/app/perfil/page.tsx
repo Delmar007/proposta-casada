@@ -98,6 +98,12 @@ export default function PerfilPage() {
             message: `Identidade facial verificada (${p.faceMatchScore ?? 85}% de compatibilidade com a CNH).`,
           });
         }
+        const hasWhatsapp =
+          typeof p.whatsapp === 'string' && p.whatsapp.replace(/\D/g, '').length >= 10;
+        if (hasWhatsapp && (p.faceVerified || p.cpf || p.fullName)) {
+          window.localStorage.setItem('mp_profile_completed', 'true');
+          window.dispatchEvent(new Event('mp-profile-updated'));
+        }
       })
       .catch(() => {});
   }, [isAuthenticated, userId, currentUser.label, userEmail]);
