@@ -87,6 +87,7 @@ export function Navbar() {
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminPasswordError, setAdminPasswordError] = useState('');
   const [profileCompleted, setProfileCompleted] = useState(false);
+  const [stage2Completed, setStage2Completed] = useState(false);
   const [cnhImported, setCnhImported] = useState(false);
   const [faceValidated, setFaceValidated] = useState(false);
   const [justApproved, setJustApproved] = useState(false);
@@ -97,6 +98,7 @@ export function Navbar() {
   useEffect(() => {
     const syncProfileStatus = () => {
       setProfileCompleted(window.localStorage.getItem('mp_profile_completed') === 'true');
+      setStage2Completed(window.localStorage.getItem('mp_stage2_completed') === 'true');
       setCnhImported(window.sessionStorage.getItem('mp_cnh_imported') === 'true');
       setFaceValidated(window.sessionStorage.getItem('mp_face_validated') === 'true');
       setJustApproved(window.sessionStorage.getItem('mp_just_approved') === 'true');
@@ -131,7 +133,12 @@ export function Navbar() {
         const p = d?.profile;
         const hasWhatsapp =
           typeof p?.whatsapp === 'string' && p.whatsapp.replace(/\D/g, '').length >= 10;
-        const isDone = Boolean(hasWhatsapp && (p?.faceVerified || p?.cpf || p?.fullName));
+        const hasAddress = Boolean(p?.street && p?.streetNumber && p?.neighborhood);
+        const stage2Done = Boolean(hasWhatsapp && (p?.whatsappVerified || hasAddress));
+        if (stage2Done) {
+          window.localStorage.setItem('mp_stage2_completed', 'true');
+        }
+        const isDone = Boolean(hasWhatsapp && p?.faceVerified);
         if (isDone) {
           window.localStorage.setItem('mp_profile_completed', 'true');
           setProfileCompleted(true);
@@ -463,30 +470,30 @@ export function Navbar() {
                 setShowProfileMenu(false);
                 setShowSettingsMenu(false);
               }}
-              className="inline-flex h-10 items-center gap-2.5 overflow-hidden rounded-xl bg-[#f3f4f6] pr-3 text-xs font-bold text-slate-800 shadow-sm transition hover:bg-uva-50 hover:shadow sm:h-9"
+              className="inline-flex h-10 items-center gap-2 overflow-hidden rounded-xl bg-[#f3f4f6] px-3 text-xs font-bold text-slate-800 shadow-sm transition hover:bg-uva-50 hover:shadow sm:h-9"
               title={`Meu Perfil — ${currentUser.label}`}
               aria-label="Meu Perfil"
             >
-              {userAvatarUrl ? (
-                <img
-                  src={userAvatarUrl}
-                  alt={currentUser.label.split(' ')[0]}
-                  className="h-10 w-10 shrink-0 rounded-xl object-cover sm:h-9 sm:w-9"
-                />
-              ) : (
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-logo-purple/15 text-xs font-extrabold text-logo-purple sm:h-9 sm:w-9">
-                  {currentUser.label.trim().charAt(0).toUpperCase()}
-                </span>
-              )}
-              <span className="flex flex-col items-end leading-tight">
+              <User className="h-[18px] w-[18px] shrink-0 text-logo-purple" />
+              <span className="flex flex-col items-start text-left leading-tight">
                 <span className="max-w-[110px] truncate text-slate-800">
                   {currentUser.label.split(' ')[0]}
                 </span>
-                {profileCompleted && (
-                  <span className="text-right text-[9px] font-bold text-emerald-600">
-                    Cadastro concluído
-                  </span>
-                )}
+                <span
+                  className={`text-left text-[9px] font-extrabold ${
+                    profileCompleted
+                      ? 'text-yellow-700'
+                      : stage2Completed
+                        ? 'text-slate-600'
+                        : 'text-amber-700'
+                  }`}
+                >
+                  {profileCompleted
+                    ? 'Cadastro Ouro'
+                    : stage2Completed
+                      ? 'Cadastro Prata'
+                      : 'Cadastro Bronze'}
+                </span>
               </span>
             </Link>
           )}
@@ -502,9 +509,15 @@ export function Navbar() {
         className="sticky top-0 z-40 border-b border-slate-200 bg-[#f5f6f8] shadow-2xs"
       >
         {isUserAreaPage ? (
-          <div className="mx-auto w-full max-w-[900px] px-3 py-2 sm:px-0">
+          <div className="mx-auto w-full max-w-[1024px] px-3 py-2 sm:px-0">
             <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xs sm:grid-cols-5">
               {[
+                {
+                  href: '/perfil',
+                  label: 'MEU PERFIL',
+                  icon: <User className="h-4 w-4 shrink-0" />,
+                  active: pathname?.startsWith('/perfil'),
+                },
                 {
                   href: '/anunciar',
                   label: 'ANUNCIAR',
@@ -536,12 +549,6 @@ export function Navbar() {
                   label: 'MEUS ANÚNCIOS',
                   icon: <Car className="h-4 w-4 shrink-0" />,
                   active: pathname?.startsWith('/meus-anuncios'),
-                },
-                {
-                  href: '/perfil',
-                  label: 'MEU PERFIL',
-                  icon: <User className="h-4 w-4 shrink-0" />,
-                  active: pathname?.startsWith('/perfil'),
                 },
               ].map((item) => (
                 <Link

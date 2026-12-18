@@ -18,10 +18,22 @@ import {
   UserProfile,
   VehicleRecord,
   PHOTO_SLOT_LABELS,
+  ProposalColorTier,
+  NegotiationWorkflowStage,
+  ProposalHistoryEntry,
+  NegotiationStageEvent,
+  WhatsAppNotificationLog,
+  ContactLeakAttempt,
 } from './types';
 import { detectPIIAndContactLeaks } from '@/lib/privacy/pii-detector';
 import { processTradeInImageDataUrl } from '@/lib/privacy/image-processor';
 import type { BannerItem } from '@/lib/banners/banner-store';
+import {
+  buildProposalNotificationMessage,
+  formatBRLValue,
+  isWithinQuietHours,
+  sendWhatsAppBusinessNotification,
+} from '@/lib/notifications/whatsapp-business';
 
 export interface MarketplaceState {
   profiles: Record<string, UserProfile>;
@@ -35,6 +47,10 @@ export interface MarketplaceState {
   safeMeetingLocations: Record<string, SafeMeetingLocation>;
   safeMeetingAppointments: Record<string, SafeMeetingAppointment>;
   notifications: NegotiationNotification[];
+  proposalHistory?: ProposalHistoryEntry[];
+  stageEvents?: NegotiationStageEvent[];
+  whatsappNotifications?: WhatsAppNotificationLog[];
+  contactLeakAttempts?: ContactLeakAttempt[];
   banners?: BannerItem[];
   negotiationCounter: number;
 }
@@ -264,6 +280,10 @@ function createSeedState(): MarketplaceState {
     safeMeetingLocations,
     safeMeetingAppointments: {},
     notifications: [],
+    proposalHistory: [],
+    stageEvents: [],
+    whatsappNotifications: [],
+    contactLeakAttempts: [],
     negotiationCounter: 0,
   };
 }
@@ -487,6 +507,7 @@ export class MarketplaceStore {
     askingPrice: number;
     minConfidentialPrice?: number;
     description: string;
+    sellerNotes?: string;
     images?: string[];
     propertyType?: string;
     totalAreaM2?: number;
@@ -532,6 +553,8 @@ export class MarketplaceStore {
       askingPrice: input.askingPrice,
       minConfidentialPrice: input.minConfidentialPrice ?? Math.round(input.fipePrice * 0.85),
       description: input.description,
+      sellerNotes: input.sellerNotes,
+      textReviewed: false,
       imageUrl: images[0],
       images,
       propertyType: input.propertyType,
@@ -826,6 +849,19 @@ export class MarketplaceStore {
     const senderAlias = senderRole === 'buyer' ? neg.buyerAlias : neg.sellerAlias;
     const pii = detectPIIAndContactLeaks(input.messageText);
 
+    if (pii.flags.length > 0) {
+      if (!this.state.contactLeakAttempts) this.state.contactLeakAttempts = [];
+      this.state.contactLeakAttempts.push({
+        id: uid('leak'),
+        negotiationId: neg.id,
+        senderId: input.senderId,
+        senderRole,
+        rawContent: input.messageText.trim(),
+        detectedFlags: pii.flags.map((f) => String(f)),
+        createdAt: new Date().toISOString(),
+      });
+    }
+
     const proposedTotalValue =
       input.proposedCashComplement !== undefined || input.proposedTradeInValue !== undefined
         ? (input.proposedTradeInValue ?? 0) + (input.proposedCashComplement ?? 0)
@@ -851,7 +887,31 @@ export class MarketplaceStore {
 
     if (message.messageType === 'counteroffer') {
       neg.status = 'counteroffer';
+      neg.workflowStage = 'CONTRAPROPOSTA';
+      neg.awaitingParty = senderRole === 'seller' ? 'buyer' : 'seller';
       neg.updatedAt = new Date().toISOString();
+
+      if (proposedTotalValue !== undefined && proposedTotalValue > 0) {
+        const veh = this.state.vehicles[neg.vehicleId];
+        const tier = this.classifyProposalTier(proposedTotalValue, veh);
+        neg.latestProposalAmount = proposedTotalValue;
+        neg.latestColorTier = tier;
+        if (!this.state.proposalHistory) this.state.proposalHistory = [];
+        this.state.proposalHistory.push({
+          id: uid('ph'),
+          negotiationId: neg.id,
+          actorId: input.senderId,
+          actorRole: senderRole,
+          entryType: senderRole === 'seller' ? 'counteroffer' : 'revised_offer',
+          cashAmount: input.proposedCashComplement ?? 0,
+          tradeInValue: input.proposedTradeInValue ?? 0,
+          totalAmount: proposedTotalValue,
+          colorTier: tier,
+          askingPriceSnapshot: veh?.askingPrice,
+          note: input.messageText.trim(),
+          createdAt: new Date().toISOString(),
+        });
+      }
     }
 
     this.state.messages[message.id] = message;
@@ -1272,22 +1332,39 @@ export class MarketplaceStore {
     return Object.values(this.state.negotiations)
       .filter((n) => isAdmin || n.buyerId === viewerId || n.sellerId === viewerId)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((n) => ({
-        id: n.id,
-        code: n.code,
-        vehicleId: n.vehicleId,
-        vehicleTitle: this.state.vehicles[n.vehicleId]
-          ? `${this.state.vehicles[n.vehicleId].brand} ${this.state.vehicles[n.vehicleId].model} ${this.state.vehicles[n.vehicleId].modelYear}`
-          : 'Veículo',
-        vehicleImageUrl: this.state.vehicles[n.vehicleId]?.imageUrl ?? '',
-        buyerAlias: n.buyerAlias,
-        sellerAlias: n.sellerAlias,
-        modality: n.modality,
-        status: n.status,
-        agreedTotalValue: n.agreedTotalValue,
-        viewerRole: isAdmin ? 'admin' : n.buyerId === viewerId ? 'buyer' : 'seller',
-        updatedAt: n.updatedAt,
-      }));
+      .map((n) => {
+        const tradeInVeh =
+          Object.values(this.state.tradeInVehicles).find((t) => t.negotiationId === n.id) ?? null;
+        const offer =
+          Object.values(this.state.tradeInOffers).find((o) => o.negotiationId === n.id) ?? null;
+        const tradeInImages = tradeInVeh
+          ? Object.values(this.state.tradeInImages)
+              .filter((img) => img.tradeInVehicleId === tradeInVeh.id)
+              .sort((a, b) => a.displayOrder - b.displayOrder)
+              .map((img) => img.previewDataUrl)
+          : [];
+
+        return {
+          id: n.id,
+          code: n.code,
+          vehicleId: n.vehicleId,
+          vehicleTitle: this.state.vehicles[n.vehicleId]
+            ? `${this.state.vehicles[n.vehicleId].brand} ${this.state.vehicles[n.vehicleId].model} ${this.state.vehicles[n.vehicleId].modelYear}`
+            : 'Veículo',
+          vehicleImageUrl: this.state.vehicles[n.vehicleId]?.imageUrl ?? '',
+          buyerAlias: n.buyerAlias,
+          sellerAlias: n.sellerAlias,
+          modality: n.modality,
+          status: n.status,
+          agreedTotalValue: n.agreedTotalValue ?? offer?.totalOfferValue,
+          agreedTradeInValue: n.agreedTradeInValue ?? tradeInVeh?.declaredValue ?? 0,
+          agreedCashComplement: n.agreedCashComplement ?? offer?.cashComplement ?? 0,
+          tradeInVehicle: tradeInVeh,
+          tradeInImages,
+          viewerRole: isAdmin ? 'admin' : n.buyerId === viewerId ? 'buyer' : 'seller',
+          updatedAt: n.updatedAt,
+        };
+      });
   }
 
   public getNotificationsForUser(userId: string): NegotiationNotification[] {
@@ -1437,6 +1514,269 @@ export class MarketplaceStore {
     return neg;
   }
 
+  public updateAndForwardTradeIn(
+    negotiationId: string,
+    opts: { maskedPhotos?: string[]; forwardToSeller?: boolean }
+  ): Negotiation {
+    const neg = this.state.negotiations[negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada.');
+    const now = new Date().toISOString();
+
+    const tiv = Object.values(this.state.tradeInVehicles).find(
+      (t) => t.negotiationId === negotiationId
+    );
+    if (tiv) {
+      const imgs = Object.values(this.state.tradeInImages)
+        .filter((img) => img.tradeInVehicleId === tiv.id)
+        .sort((a, b) => a.displayOrder - b.displayOrder);
+
+      imgs.forEach((img, idx) => {
+        if (opts.maskedPhotos && typeof opts.maskedPhotos[idx] === 'string' && opts.maskedPhotos[idx]) {
+          img.previewDataUrl = opts.maskedPhotos[idx];
+        }
+        if (opts.forwardToSeller) {
+          img.moderationStatus = 'aprovada';
+        }
+      });
+    }
+
+    if (opts.forwardToSeller) {
+      // Aprova mensagens iniciais pendentes de moderação para o anunciante visualizar no site
+      Object.values(this.state.messages)
+        .filter((m) => m.negotiationId === negotiationId && m.moderationStatus === 'aguardando_moderacao')
+        .forEach((m) => {
+          m.moderationStatus = 'aprovada';
+        });
+
+      neg.adminStage = 'enviada_ao_cliente';
+      neg.updatedAt = now;
+
+      this.state.notifications.unshift({
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: neg.sellerId,
+        negotiationId: neg.id,
+        eventType: 'message_approved',
+        title: `Nova proposta de permuta liberada (${neg.code})`,
+        body: 'Nossa moderação revisou os dados e fotos do veículo da permuta. Entre na negociação para visualizar e responder.',
+        read: false,
+        createdAt: now,
+      });
+    } else {
+      neg.updatedAt = now;
+    }
+
+    this.saveState();
+    return neg;
+  }
+
+  public handleNegotiationDecision(input: {
+    negotiationId: string;
+    actorId: string;
+    decision: 'close_deal' | 'request_new_proposal' | 'revise_proposal';
+    reason?: string;
+    newCashComplement?: number;
+    newTradeIn?: {
+      brand: string;
+      model: string;
+      version?: string;
+      manufactureYear: number;
+      mileage: number;
+      declaredValue: number;
+    };
+  }): Negotiation {
+    const neg = this.state.negotiations[input.negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada.');
+
+    const actor = this.state.profiles[input.actorId];
+    const isAdmin = Boolean(
+      actor && ['admin', 'moderator', 'senior_moderator'].includes(actor.role)
+    );
+    const isSeller = neg.sellerId === input.actorId;
+    const isBuyer = neg.buyerId === input.actorId;
+
+    if (!isAdmin && !isSeller && !isBuyer) {
+      throw new Error('Acesso negado a esta negociação.');
+    }
+
+    const now = new Date().toISOString();
+    const offer = Object.values(this.state.tradeInOffers).find(
+      (o) => o.negotiationId === neg.id
+    );
+    const tiv = Object.values(this.state.tradeInVehicles).find(
+      (t) => t.negotiationId === neg.id
+    );
+
+    if (input.decision === 'close_deal') {
+      if (!isSeller && !isAdmin) {
+        throw new Error('Somente o anunciante pode clicar em Fechar Negócio.');
+      }
+      neg.sellerConfirmed = true;
+      neg.buyerConfirmed = true;
+      neg.sellerConfirmedAt = now;
+      neg.buyerConfirmedAt = now;
+      neg.status = 'ACORDO_CONFIRMADO';
+      neg.adminStage = 'negocio_fechado';
+      neg.agreedTradeInValue = tiv?.declaredValue ?? 0;
+      neg.agreedCashComplement = offer?.cashComplement ?? 0;
+      neg.agreedTotalValue = offer?.totalOfferValue ?? 0;
+      neg.updatedAt = now;
+
+      const vehicle = this.state.vehicles[neg.vehicleId];
+      if (vehicle) {
+        vehicle.status = 'negotiation_locked';
+      }
+
+      const closeText =
+        'FECHAR NEGÓCIO confirmado pelo anunciante! O Contrato de Compra e Venda / Permuta foi gerado automaticamente abaixo.';
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      this.state.messages[msgId] = {
+        id: msgId,
+        negotiationId: neg.id,
+        senderId: input.actorId,
+        senderAlias: neg.sellerAlias,
+        senderRole: 'seller',
+        messageType: 'message',
+        messageText: closeText,
+        originalMessage: closeText,
+        proposedTotalValue: neg.agreedTotalValue,
+        proposedTradeInValue: neg.agreedTradeInValue,
+        proposedCashComplement: neg.agreedCashComplement,
+        moderationStatus: 'aprovada',
+        piiFlags: [],
+        escalatedToSenior: false,
+        createdAt: now,
+        approvedAt: now,
+      };
+
+      this.state.notifications.unshift({
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: neg.buyerId,
+        negotiationId: neg.id,
+        eventType: 'offer_accepted',
+        title: `Negócio fechado! (${neg.code})`,
+        body: 'O anunciante aceitou sua proposta e o Contrato de Compra e Venda já está disponível na negociação.',
+        read: false,
+        createdAt: now,
+      });
+
+      this.saveState();
+      return neg;
+    }
+
+    if (input.decision === 'request_new_proposal') {
+      if (!isSeller && !isAdmin) {
+        throw new Error('Somente o anunciante pode recusar e solicitar nova proposta.');
+      }
+      neg.status = 'counteroffer';
+      neg.sellerConfirmed = false;
+      neg.updatedAt = now;
+
+      const rejectText = input.reason?.trim()
+        ? `Não aceito esta proposta, faça uma nova proposta. Observação: ${input.reason.trim()}`
+        : 'Não aceito esta proposta, faça uma nova proposta (trocando de veículo ou melhorando o valor em dinheiro).';
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      this.state.messages[msgId] = {
+        id: msgId,
+        negotiationId: neg.id,
+        senderId: input.actorId,
+        senderAlias: neg.sellerAlias,
+        senderRole: 'seller',
+        messageType: 'counteroffer',
+        messageText: rejectText,
+        originalMessage: rejectText,
+        moderationStatus: 'aprovada',
+        piiFlags: [],
+        escalatedToSenior: false,
+        createdAt: now,
+        approvedAt: now,
+      };
+
+      this.state.notifications.unshift({
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: neg.buyerId,
+        negotiationId: neg.id,
+        eventType: 'counteroffer_received',
+        title: `Nova proposta solicitada (${neg.code})`,
+        body: 'O anunciante não aceitou a proposta atual e liberou a opção para você refazer (trocar de veículo ou melhorar o valor em dinheiro).',
+        read: false,
+        createdAt: now,
+      });
+
+      this.saveState();
+      return neg;
+    }
+
+    // revise_proposal (etapa 5: comprador refaz proposta trocando de veículo ou melhorando o dinheiro)
+    if (!isBuyer && !isAdmin) {
+      throw new Error('Somente o comprador pode refazer a proposta.');
+    }
+
+    const summaryParts: string[] = [];
+
+    if (input.newTradeIn && tiv) {
+      tiv.brand = input.newTradeIn.brand.trim() || tiv.brand;
+      tiv.model = input.newTradeIn.model.trim() || tiv.model;
+      tiv.version = input.newTradeIn.version?.trim() || tiv.version;
+      tiv.manufactureYear = Number(input.newTradeIn.manufactureYear) || tiv.manufactureYear;
+      tiv.modelYear = tiv.manufactureYear;
+      tiv.mileage = Number(input.newTradeIn.mileage) || tiv.mileage;
+      tiv.declaredValue = Number(input.newTradeIn.declaredValue) || tiv.declaredValue;
+      summaryParts.push(
+        `Novo veículo na permuta: ${tiv.brand} ${tiv.model} (${tiv.manufactureYear}) — ${tiv.declaredValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+      );
+    }
+
+    if (offer) {
+      const nextCash =
+        typeof input.newCashComplement === 'number' && !Number.isNaN(input.newCashComplement)
+          ? Math.max(0, input.newCashComplement)
+          : offer.cashComplement;
+      offer.cashComplement = nextCash;
+      offer.totalOfferValue = (tiv?.declaredValue ?? 0) + nextCash;
+      summaryParts.push(
+        `Volta em dinheiro atualizada: ${nextCash.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+      );
+    }
+
+    neg.status = 'open';
+    neg.updatedAt = now;
+
+    const reviseText = `Nova proposta enviada! ${summaryParts.join(' • ')}`;
+    const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    this.state.messages[msgId] = {
+      id: msgId,
+      negotiationId: neg.id,
+      senderId: input.actorId,
+      senderAlias: neg.buyerAlias,
+      senderRole: 'buyer',
+      messageType: 'counteroffer',
+      messageText: reviseText,
+      originalMessage: reviseText,
+      proposedTotalValue: offer?.totalOfferValue,
+      proposedTradeInValue: tiv?.declaredValue,
+      proposedCashComplement: offer?.cashComplement,
+      moderationStatus: 'aprovada',
+      piiFlags: [],
+      escalatedToSenior: false,
+      createdAt: now,
+      approvedAt: now,
+    };
+
+    this.state.notifications.unshift({
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: neg.sellerId,
+      negotiationId: neg.id,
+      eventType: 'counteroffer_received',
+      title: `Nova proposta recebida (${neg.code})`,
+      body: 'O comprador refez a proposta! Entre na negociação para avaliar e decidir se fecha negócio.',
+      read: false,
+      createdAt: now,
+    });
+
+    this.saveState();
+    return neg;
+  }
+
   public deleteNegotiation(negotiationId: string): void {
     const neg = this.state.negotiations[negotiationId];
     if (!neg) throw new Error('Negociação não encontrada.');
@@ -1554,6 +1894,254 @@ export class MarketplaceStore {
       appointments: Object.values(this.state.safeMeetingAppointments),
       blockedUsers: Object.values(this.state.profiles).filter((p) => p.isBlocked),
       moderationLogs: this.state.moderationLogs,
+    };
+  }
+
+  /**
+   * Classifica o valor total da proposta exclusivamente no backend:
+   * - red: abaixo do preço mínimo confidencial
+   * - yellow: >= mínimo e < preço pedido
+   * - green: >= preço pedido
+   */
+  public classifyProposalTier(totalAmount: number, vehicle?: VehicleRecord | null): ProposalColorTier {
+    if (!vehicle) return 'red';
+    const asking = vehicle.askingPrice ?? vehicle.fipePrice ?? 0;
+    const min = vehicle.minConfidentialPrice ?? 0;
+    if (asking > 0 && totalAmount >= asking) return 'green';
+    if (min > 0 && totalAmount >= min) return 'yellow';
+    return 'red';
+  }
+
+  public async dispatchProposalWhatsAppNotification(input: {
+    negotiationId: string;
+    totalAmount: number;
+    dedupKey: string;
+  }): Promise<WhatsAppNotificationLog> {
+    if (!this.state.whatsappNotifications) this.state.whatsappNotifications = [];
+
+    const existing = this.state.whatsappNotifications.find((n) => n.dedupKey === input.dedupKey);
+    if (existing) {
+      return existing;
+    }
+
+    const neg = this.state.negotiations[input.negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada para notificação.');
+    const vehicle = this.state.vehicles[neg.vehicleId];
+    const seller = this.state.profiles[neg.sellerId];
+    const colorTier = this.classifyProposalTier(input.totalAmount, vehicle);
+    const messageBody = buildProposalNotificationMessage(colorTier, input.totalAmount);
+    const consentVerified = seller?.whatsappNotificationsConsent !== false;
+    const inQuietHours = isWithinQuietHours(seller);
+
+    const dispatchResult = await sendWhatsAppBusinessNotification({
+      recipientPhone: seller?.whatsapp || seller?.phone || '',
+      messageBody,
+      colorTier,
+      formattedAmount: formatBRLValue(input.totalAmount),
+      consentVerified,
+      inQuietHours,
+    });
+
+    const log: WhatsAppNotificationLog = {
+      id: uid('wnotif'),
+      negotiationId: neg.id,
+      recipientUserId: neg.sellerId,
+      recipientPhone: seller?.whatsapp || seller?.phone || '',
+      colorTier,
+      dedupKey: input.dedupKey,
+      messageBody,
+      templateName: dispatchResult.templateName,
+      providerMessageId: dispatchResult.providerMessageId,
+      status: dispatchResult.status,
+      errorMessage: dispatchResult.errorMessage,
+      retryCount: 0,
+      consentVerified,
+      createdAt: new Date().toISOString(),
+      sentAt: dispatchResult.status === 'sent' ? new Date().toISOString() : undefined,
+    };
+
+    this.state.whatsappNotifications.push(log);
+    this.saveState();
+    return log;
+  }
+
+  public async retryWhatsAppNotification(adminId: string, notificationId: string): Promise<WhatsAppNotificationLog> {
+    if (!this.isAdmin(adminId)) {
+      throw new Error('Acesso negado: apenas administradores podem reenviar notificações.');
+    }
+    if (!this.state.whatsappNotifications) this.state.whatsappNotifications = [];
+    const log = this.state.whatsappNotifications.find((n) => n.id === notificationId);
+    if (!log) throw new Error('Registro de notificação não encontrado.');
+
+    const seller = this.state.profiles[log.recipientUserId];
+    const result = await sendWhatsAppBusinessNotification({
+      recipientPhone: log.recipientPhone,
+      messageBody: log.messageBody,
+      colorTier: log.colorTier,
+      formattedAmount: '',
+      consentVerified: log.consentVerified,
+      inQuietHours: isWithinQuietHours(seller),
+    });
+
+    log.retryCount += 1;
+    log.status = result.status;
+    log.errorMessage = result.errorMessage;
+    log.providerMessageId = result.providerMessageId ?? log.providerMessageId;
+    if (result.status === 'sent') {
+      log.sentAt = new Date().toISOString();
+    }
+    this.saveState();
+    return log;
+  }
+
+  public advanceWorkflowStage(input: {
+    negotiationId: string;
+    actorId: string;
+    toStage: NegotiationWorkflowStage;
+    reason?: string;
+  }): Negotiation {
+    const neg = this.state.negotiations[input.negotiationId];
+    if (!neg) throw new Error('Negociação não encontrada.');
+    const isAdmin = this.isAdmin(input.actorId);
+    if (!isAdmin && input.actorId !== neg.buyerId && input.actorId !== neg.sellerId) {
+      throw new Error('Acesso negado: usuário não pertence a esta negociação.');
+    }
+
+    const actorRole: NegotiationStageEvent['actorRole'] = isAdmin
+      ? 'admin'
+      : input.actorId === neg.buyerId
+        ? 'buyer'
+        : 'seller';
+
+    const fromStage = neg.workflowStage ?? 'PROPOSTA_RECEBIDA';
+    neg.workflowStage = input.toStage;
+    neg.updatedAt = new Date().toISOString();
+    if (input.toStage === 'CONCLUIDO' || input.toStage === 'CANCELADO' || input.toStage === 'RECUSADO') {
+      neg.closedAt = neg.updatedAt;
+      neg.awaitingParty = 'none';
+    }
+
+    if (!this.state.stageEvents) this.state.stageEvents = [];
+    this.state.stageEvents.push({
+      id: uid('evt'),
+      negotiationId: neg.id,
+      fromStage,
+      toStage: input.toStage,
+      actorId: input.actorId,
+      actorRole,
+      reason: input.reason,
+      createdAt: neg.updatedAt,
+    });
+
+    this.saveState();
+    return neg;
+  }
+
+  public getNegotiationCentralData(adminId: string) {
+    if (!this.isAdmin(adminId)) {
+      throw new Error('Acesso negado: apenas administradores podem acessar a Central de Negociações.');
+    }
+
+    const negotiations = Object.values(this.state.negotiations).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+    const history = this.state.proposalHistory ?? [];
+
+    const rows = negotiations.map((neg) => {
+      const veh = this.state.vehicles[neg.vehicleId] ?? null;
+      const offer = Object.values(this.state.tradeInOffers).find(
+        (o) => o.negotiationId === neg.id
+      );
+      const lastHistory = [...history]
+        .filter((h) => h.negotiationId === neg.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+
+      const latestProposalAmount =
+        neg.latestProposalAmount ??
+        lastHistory?.totalAmount ??
+        neg.agreedTotalValue ??
+        offer?.totalOfferValue ??
+        0;
+
+      const colorTier: ProposalColorTier =
+        neg.latestColorTier ??
+        lastHistory?.colorTier ??
+        this.classifyProposalTier(latestProposalAmount, veh);
+
+      const stage: NegotiationWorkflowStage =
+        neg.workflowStage ??
+        (neg.status === 'completed'
+          ? 'CONCLUIDO'
+          : neg.status === 'cancelled'
+            ? 'CANCELADO'
+            : neg.status === 'rejected'
+              ? 'RECUSADO'
+              : neg.status === 'ACORDO_CONFIRMADO'
+                ? 'NEGOCIO_ACEITO'
+                : neg.status === 'accepted_pending_confirmation'
+                  ? 'NEGOCIO_EM_APROVACAO'
+                  : neg.status === 'counteroffer'
+                    ? 'CONTRAPROPOSTA'
+                    : 'PROPOSTA_RECEBIDA');
+
+      const tradeInVeh = Object.values(this.state.tradeInVehicles).find(
+        (t) => t.negotiationId === neg.id
+      );
+
+      return {
+        id: neg.id,
+        code: neg.code,
+        vehicleId: neg.vehicleId,
+        vehiclePhoto: veh?.imageUrl ?? '',
+        vehicleTitle: veh ? `${veh.brand} ${veh.model} ${veh.modelYear}` : 'Veículo removido',
+        vehicleSubtitle: veh ? `${veh.version} • ${veh.manufactureYear}/${veh.modelYear} • ${veh.city}/${veh.state}` : '',
+        dealTypes: veh?.dealTypes ?? [],
+        desiredTradeIn: veh?.desiredTradeIn ?? '',
+        publicPrice: veh?.fipePrice ?? 0,
+        askingPrice: veh?.askingPrice ?? 0,
+        minConfidentialPrice: veh?.minConfidentialPrice ?? 0,
+        tradeInValue: neg.agreedTradeInValue ?? tradeInVeh?.declaredValue ?? 0,
+        cashComplement: neg.agreedCashComplement ?? offer?.cashComplement ?? latestProposalAmount,
+        latestProposalAmount,
+        colorTier,
+        buyerAlias: neg.buyerAlias,
+        sellerAlias: neg.sellerAlias,
+        updatedAt: neg.updatedAt,
+        workflowStage: stage,
+        awaitingParty: neg.awaitingParty ?? (neg.status === 'counteroffer' ? 'buyer' : 'seller'),
+        modality: neg.modality,
+      };
+    });
+
+    const indicators = {
+      negociacoesAtivas: rows.filter(
+        (r) => !['CONCLUIDO', 'CANCELADO', 'RECUSADO', 'EXPIRADO'].includes(r.workflowStage)
+      ).length,
+      totalPropostasRecebidas: Math.max(rows.length, history.length),
+      aguardandoVendedor: rows.filter((r) => r.awaitingParty === 'seller').length,
+      aguardandoComprador: rows.filter((r) => r.awaitingParty === 'buyer').length,
+      ofertasAbaixoMinimo: rows.filter((r) => r.colorTier === 'red').length,
+      atingiramMinimo: rows.filter((r) => r.colorTier === 'yellow').length,
+      atingiramPedido: rows.filter((r) => r.colorTier === 'green').length,
+      emFaseFechamento: rows.filter((r) =>
+        ['VISITA_OU_INSPECAO', 'NEGOCIO_EM_APROVACAO', 'NEGOCIO_ACEITO'].includes(r.workflowStage)
+      ).length,
+      concluidas: rows.filter((r) => r.workflowStage === 'CONCLUIDO').length,
+      canceladas: rows.filter((r) =>
+        ['CANCELADO', 'RECUSADO'].includes(r.workflowStage)
+      ).length,
+    };
+
+    return {
+      indicators,
+      rows,
+      whatsappNotifications: [...(this.state.whatsappNotifications ?? [])].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      ),
+      contactLeakAttempts: [...(this.state.contactLeakAttempts ?? [])].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      ),
+      stageEvents: this.state.stageEvents ?? [],
     };
   }
 }

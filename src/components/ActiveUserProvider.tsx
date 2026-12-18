@@ -32,6 +32,8 @@ interface ActiveUserContextValue {
   userAvatarUrl: string | null;
   userEmail: string;
   showAuthModal: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   openAuthModal: () => void;
   closeAuthModal: () => void;
   login: (userId?: string) => void;
@@ -70,6 +72,7 @@ export function ActiveUserProvider({ children }: { children: React.ReactNode }) 
   const [oauthUserEmail, setOauthUserEmail] = useState<string | null>(null);
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<string[]>(['veh-1']);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -151,48 +154,80 @@ export function ActiveUserProvider({ children }: { children: React.ReactNode }) 
       }
     }
 
+    // Captura erros retornados pelo Facebook/Google/Supabase na URL de callback
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const rawOauthErr =
+      searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error');
+    if (rawOauthErr) {
+      const decoded = rawOauthErr.replace(/\+/g, ' ');
+      let friendly = `Não foi possível concluir o login social: ${decoded}`;
+      if (/email/i.test(decoded)) {
+        friendly =
+          'O Facebook não forneceu seu e-mail para o login. Verifique se a sua conta do Facebook possui um e-mail confirmado e se a permissão "email" está ativa no aplicativo Meta.';
+      } else if (/redirect|uri|url/i.test(decoded)) {
+        friendly =
+          'URL de retorno não autorizada nas configurações do Facebook Login / Supabase Auth.';
+      } else if (/access_denied|cancel/i.test(decoded)) {
+        friendly = 'Login cancelado ou acesso negado na tela do provedor.';
+      }
+      setAuthError(friendly);
+      setShowAuthModal(true);
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        supabase.auth.getSession().then(({ data }) => {
-          const session = data.session;
-          if (session?.user) {
-            setIsAuthenticated(true);
-            const provider = session.user.app_metadata?.provider;
-            if (provider === 'google' || provider === 'facebook') {
-              setAuthProvider(provider);
-            }
-            const metaName =
-              session.user.user_metadata?.full_name ||
-              session.user.user_metadata?.name ||
-              session.user.email;
-            if (metaName) setOauthUserName(String(metaName));
-            if (session.user.email) setOauthUserEmail(String(session.user.email));
-            const metaAvatar =
-              session.user.user_metadata?.avatar_url ||
-              session.user.user_metadata?.picture;
-            if (metaAvatar) setUserAvatarUrl(String(metaAvatar));
+        const applySession = (session: { user?: { app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; email?: string } } | null) => {
+          if (!session?.user) return;
+          setIsAuthenticated(true);
+          window.localStorage.setItem('mp_is_authenticated', 'true');
+          setAuthError(null);
+          setShowAuthModal(false);
+          const provider = session.user.app_metadata?.provider;
+          if (provider === 'google' || provider === 'facebook') {
+            setAuthProvider(provider);
+            window.localStorage.setItem('mp_auth_provider', provider);
           }
+          const metaName =
+            session.user.user_metadata?.full_name ||
+            session.user.user_metadata?.name ||
+            session.user.email;
+          if (metaName) setOauthUserName(String(metaName));
+          if (session.user.email) setOauthUserEmail(String(session.user.email));
+          const metaAvatar =
+            session.user.user_metadata?.avatar_url ||
+            session.user.user_metadata?.picture;
+          if (metaAvatar) setUserAvatarUrl(String(metaAvatar));
+        };
+
+        const authCode = searchParams.get('code');
+        if (authCode) {
+          supabase.auth
+            .exchangeCodeForSession(authCode)
+            .then(({ data, error }) => {
+              if (error) {
+                setAuthError(`Erro ao concluir autenticação social: ${error.message}`);
+                setShowAuthModal(true);
+              } else if (data?.session) {
+                applySession(data.session);
+                window.history.replaceState({}, document.title, window.location.pathname);
+              }
+            })
+            .catch(() => {});
+        }
+
+        supabase.auth.getSession().then(({ data }) => {
+          applySession(data.session);
         });
 
         const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-          if (session?.user) {
-            setIsAuthenticated(true);
-            const provider = session.user.app_metadata?.provider;
-            if (provider === 'google' || provider === 'facebook') {
-              setAuthProvider(provider);
-            }
-            const metaName =
-              session.user.user_metadata?.full_name ||
-              session.user.user_metadata?.name ||
-              session.user.email;
-            if (metaName) setOauthUserName(String(metaName));
-            if (session.user.email) setOauthUserEmail(String(session.user.email));
-            const metaAvatar =
-              session.user.user_metadata?.avatar_url ||
-              session.user.user_metadata?.picture;
-            if (metaAvatar) setUserAvatarUrl(String(metaAvatar));
-          }
+          applySession(session);
         });
 
         return () => {
@@ -207,6 +242,7 @@ export function ActiveUserProvider({ children }: { children: React.ReactNode }) 
     window.localStorage.setItem('mp_active_user_id', id);
   };
 
+  const clearAuthError = () => setAuthError(null);
   const openAuthModal = () => setShowAuthModal(true);
   const closeAuthModal = () => setShowAuthModal(false);
 
@@ -219,15 +255,26 @@ export function ActiveUserProvider({ children }: { children: React.ReactNode }) 
   };
 
   const loginWithProvider = async (provider: SocialAuthProvider) => {
+    setAuthError(null);
     if (isSupabaseConfigured()) {
       const supabase = getSupabaseClient();
       if (supabase) {
-        await supabase.auth.signInWithOAuth({
+        const { data, error } = await supabase.auth.signInWithOAuth({
           provider,
           options: {
             redirectTo: window.location.origin,
+            scopes: provider === 'facebook' ? 'public_profile,email' : undefined,
           },
         });
+        if (error) {
+          setAuthError(
+            `Não foi possível iniciar o login com ${provider === 'facebook' ? 'Facebook' : 'Google'}: ${error.message}`
+          );
+          return;
+        }
+        if (data?.url && typeof window !== 'undefined') {
+          window.location.assign(data.url);
+        }
         return;
       }
     }
@@ -304,6 +351,8 @@ export function ActiveUserProvider({ children }: { children: React.ReactNode }) 
         userAvatarUrl,
         userEmail: oauthUserEmail ?? `${userId}@propostacasada.com.br`,
         showAuthModal,
+        authError,
+        clearAuthError,
         openAuthModal,
         closeAuthModal,
         login,

@@ -19,6 +19,7 @@ import { PublicVehicle } from '@/lib/domain/types';
 import { useActiveUser } from '@/components/ActiveUserProvider';
 import { VehicleFeedBox } from '@/components/VehicleFeedBox';
 import { BrandLogo } from '@/components/BrandLogo';
+import { DealTypeIcon, DEAL_TYPE_COLOR_CLASSES } from '@/components/DealTypeBadge';
 import {
   BANNERS_UPDATED_EVENT,
   BannerItem,
@@ -46,6 +47,7 @@ export default function MarketplaceHomePage() {
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
   const [vehicleDealFilter, setVehicleDealFilter] = useState('');
+  const [dealMenuOpen, setDealMenuOpen] = useState(false);
   const [minFipe, setMinFipe] = useState('');
   const [maxFipe, setMaxFipe] = useState('');
   const [minYear, setMinYear] = useState('');
@@ -1210,31 +1212,83 @@ export default function MarketplaceHomePage() {
                     </>
                   ) : (
                     <>
-                      <div>
+                      <div className="relative">
                         <label className="mb-1 block text-[11px] font-bold text-slate-700">
                           Tipo de Negócio
                         </label>
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={vehicleDealFilter}
-                            onChange={(e) => setVehicleDealFilter(e.target.value)}
-                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
-                          >
-                            <option value="">Todos</option>
-                            <option value="no_dinheiro">No dinheiro</option>
-                            <option value="menor_valor">Aceita carro de menor valor</option>
-                            <option value="maior_valor">Aceita carro de maior valor</option>
-                            <option value="troca_na_orelha">Aceita troca na orelha</option>
-                            <option value="imovel_na_troca">Aceito imóvel na troca</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => setMobileFiltersOpen(false)}
-                            className="shrink-0 rounded-lg bg-logo-green px-2.5 py-1.5 text-[11px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover"
-                          >
-                            Filtrar
-                          </button>
-                        </div>
+                        {(() => {
+                          const dealOpts = [
+                            { value: '', label: 'Todos' },
+                            { value: 'no_dinheiro', label: 'No dinheiro' },
+                            { value: 'menor_valor', label: 'Aceito carro de menor valor + R$' },
+                            { value: 'maior_valor', label: 'Aceito carro de maior valor e intero com R$' },
+                            { value: 'troca_na_orelha', label: 'Aceita troca na orelha' },
+                            { value: 'imovel_na_troca', label: 'Aceita imóvel na troca' },
+                          ];
+                          const currentOpt =
+                            dealOpts.find((o) => o.value === vehicleDealFilter) ?? dealOpts[0];
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setDealMenuOpen((v) => !v)}
+                                className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-xs font-semibold text-slate-900 hover:bg-white focus:border-logo-purple focus:outline-none"
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                  {currentOpt.value && <DealTypeIcon type={currentOpt.value} />}
+                                  <span
+                                    className={`truncate ${
+                                      currentOpt.value
+                                        ? DEAL_TYPE_COLOR_CLASSES[currentOpt.value] ?? ''
+                                        : ''
+                                    }`}
+                                  >
+                                    {currentOpt.label}
+                                  </span>
+                                </span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${
+                                    dealMenuOpen ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+
+                              {dealMenuOpen && (
+                                <div className="absolute left-0 right-0 top-full z-30 mt-1 space-y-0.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                                  {dealOpts.map((opt) => {
+                                    const selected = vehicleDealFilter === opt.value;
+                                    return (
+                                      <button
+                                        key={opt.value || 'all'}
+                                        type="button"
+                                        onClick={() => {
+                                          setVehicleDealFilter(opt.value);
+                                          setDealMenuOpen(false);
+                                        }}
+                                        className={`flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition ${
+                                          selected
+                                            ? 'bg-uva-50 text-logo-purple'
+                                            : 'text-slate-800 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {opt.value && <DealTypeIcon type={opt.value} />}
+                                        <span
+                                          className={
+                                            opt.value && !selected
+                                              ? DEAL_TYPE_COLOR_CLASSES[opt.value]
+                                              : undefined
+                                          }
+                                        >
+                                          {opt.label}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
 
                       <div>

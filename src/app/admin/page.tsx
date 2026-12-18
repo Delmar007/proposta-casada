@@ -33,13 +33,16 @@ import {
   ScanSearch,
   Loader2,
 } from 'lucide-react';
-import type {
-  Negotiation,
-  NegotiationAdminStage,
-  NegotiationMessage,
-  TradeInOffer,
-  TradeInVehicle,
-  VehicleRecord,
+import {
+  WORKFLOW_STAGE_LABELS,
+  type Negotiation,
+  type NegotiationAdminStage,
+  type NegotiationMessage,
+  type NegotiationWorkflowStage,
+  type ProposalColorTier,
+  type TradeInOffer,
+  type TradeInVehicle,
+  type VehicleRecord,
 } from '@/lib/domain/types';
 import {
   BANNER_TRANSITION_LABELS,
@@ -60,12 +63,26 @@ import {
   updateClientVehicleModeration,
 } from '@/lib/vehicles/vehicle-client-store';
 import { verifyAndMaskVehiclePhotos } from '@/lib/privacy/plate-masker';
+import { detectPIIAndContactLeaks } from '@/lib/privacy/pii-detector';
+
+function buildDirectWhatsAppUrl(rawPhone?: string, text?: string): string {
+  const digits = (rawPhone ?? '').replace(/\D/g, '');
+  if (digits.length < 10) return '#';
+  const intl = digits.startsWith('55') ? digits : `55${digits}`;
+  const encoded = encodeURIComponent(text ?? '');
+  const isMobile =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return isMobile
+    ? `https://wa.me/${intl}?text=${encoded}`
+    : `https://web.whatsapp.com/send?phone=${intl}&text=${encoded}`;
+}
 
 type AdminTab =
   | 'aprovacao'
   | 'propostas'
   | 'banners'
-  | 'reservado-1'
+  | 'central-negociacoes'
   | 'reservado-2'
   | 'reservado-3';
 
@@ -73,7 +90,7 @@ const ADMIN_BUTTONS: { id: AdminTab; label: string }[] = [
   { id: 'aprovacao', label: 'Aprovar Novo\nAnúncio' },
   { id: 'propostas', label: 'Propostas' },
   { id: 'banners', label: 'Banners' },
-  { id: 'reservado-1', label: 'Reservado' },
+  { id: 'central-negociacoes', label: 'Central de\nNegociações' },
   { id: 'reservado-2', label: 'Reservado' },
   { id: 'reservado-3', label: 'Reservado' },
 ];
@@ -178,9 +195,14 @@ export default function AdminDashboardPage() {
   // Aprovação de anúncios state
   const [adminVehicles, setAdminVehicles] = useState<AdminVehicleItem[]>([]);
   const [loadingVehicles, setLoadingVehicles] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'paused'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'permutas' | 'approved' | 'paused'
+  >('all');
   const [busyVehicleId, setBusyVehicleId] = useState<string | null>(null);
   const [zoomedPhotoUrl, setZoomedPhotoUrl] = useState<string | null>(null);
+  const [reviewingTextVehicle, setReviewingTextVehicle] = useState<AdminVehicleItem | null>(null);
+  const [draftReviewText, setDraftReviewText] = useState('');
+  const [savingTextReview, setSavingTextReview] = useState(false);
   const [plateChecks, setPlateChecks] = useState<
     Record<
       string,
@@ -305,6 +327,35 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleSaveReviewedText = async () => {
+    if (!reviewingTextVehicle) return;
+    setSavingTextReview(true);
+    try {
+      const updatedVehicle: AdminVehicleItem = {
+        ...reviewingTextVehicle,
+        sellerNotes: draftReviewText.trim().slice(0, 600),
+        textReviewed: true,
+      };
+      setAdminVehicles((prev) =>
+        prev.map((item) => (item.id === updatedVehicle.id ? updatedVehicle : item))
+      );
+      await updateClientVehicleData(updatedVehicle.id, updatedVehicle);
+      await fetch('/api/admin/vehicles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vehicleId: updatedVehicle.id,
+          action: 'update_images',
+          vehicle: updatedVehicle,
+        }),
+      }).catch(() => {});
+      setReviewingTextVehicle(null);
+      setDraftReviewText('');
+    } finally {
+      setSavingTextReview(false);
+    }
+  };
+
   const handleModerateVehicle = async (
     vehicleId: string,
     action: 'approve' | 'pause' | 'delete'
@@ -323,6 +374,18 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ vehicleId, action, vehicle: targetVehicle }),
       }).catch(() => {});
       await loadAdminVehicles();
+
+      if (action === 'approve' && targetVehicle) {
+        const sellerName = targetVehicle.sellerName?.trim() || 'Anunciante';
+        const vehicleDesc = `${targetVehicle.brand} ${targetVehicle.model} ano ${targetVehicle.modelYear}${
+          targetVehicle.version ? `, ${targetVehicle.version}` : ''
+        }`;
+        const welcomeMessage = `Seja Bem Vindo(a) ${sellerName} ao Portal de vendas Proposta Casada, seu anúncio foi publicado agora (${vehicleDesc}), fique atento às propostas, tenha um bom dia e boa sorte!`;
+        const waHref = buildDirectWhatsAppUrl(targetVehicle.sellerWhatsapp, welcomeMessage);
+        if (waHref !== '#') {
+          window.open(waHref, 'proposta-casada-whatsapp', 'noopener,noreferrer');
+        }
+      }
     } finally {
       setBusyVehicleId(null);
     }
@@ -418,6 +481,136 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleVerifyTradeInPlates = async (item: AdminProposalItem) => {
+    const negId = item.negotiation.id;
+    const photos = item.tradeInImages.filter(Boolean);
+
+    if (photos.length === 0) {
+      setPlateChecks((prev) => ({
+        ...prev,
+        [negId]: { status: 'clean', platesFound: 0, photosWithPlates: [] },
+      }));
+      return;
+    }
+
+    setPlateChecks((prev) => ({
+      ...prev,
+      [negId]: {
+        status: 'checking',
+        platesFound: 0,
+        photosWithPlates: [],
+        progress: `0/${photos.length}`,
+      },
+    }));
+
+    try {
+      const result = await verifyAndMaskVehiclePhotos(photos, (current, total) => {
+        setPlateChecks((prev) => ({
+          ...prev,
+          [negId]: {
+            status: 'checking',
+            platesFound: prev[negId]?.platesFound ?? 0,
+            photosWithPlates: prev[negId]?.photosWithPlates ?? [],
+            progress: `${current}/${total}`,
+          },
+        }));
+      });
+
+      if (result.platesFoundCount > 0) {
+        setAdminProposals((prev) =>
+          prev.map((p) =>
+            p.negotiation.id === negId ? { ...p, tradeInImages: result.maskedPhotos } : p
+          )
+        );
+        await fetch('/api/admin/proposals', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            negotiationId: negId,
+            action: 'update_trade_in_images',
+            maskedPhotos: result.maskedPhotos,
+          }),
+        }).catch(() => {});
+
+        setPlateChecks((prev) => ({
+          ...prev,
+          [negId]: {
+            status: 'masked',
+            platesFound: result.platesFoundCount,
+            photosWithPlates: result.photosWithPlates,
+          },
+        }));
+      } else {
+        setPlateChecks((prev) => ({
+          ...prev,
+          [negId]: { status: 'clean', platesFound: 0, photosWithPlates: [] },
+        }));
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Erro ao verificar placas nas fotos da permuta.';
+      setPlateChecks((prev) => ({
+        ...prev,
+        [negId]: { status: 'error', platesFound: 0, photosWithPlates: [], error: message },
+      }));
+    }
+  };
+
+  const handleForwardTradeInProposal = async (item: AdminProposalItem) => {
+    const negId = item.negotiation.id;
+    const plateCheck = plateChecks[negId];
+    const isChecked = plateCheck?.status === 'clean' || plateCheck?.status === 'masked';
+
+    if (!isChecked) {
+      const ok = window.confirm(
+        'As placas deste veículo da permuta ainda não foram verificadas pela API. Deseja encaminhar a proposta para o anunciante mesmo assim?'
+      );
+      if (!ok) return;
+    }
+
+    setBusyProposalId(negId);
+    try {
+      const res = await fetch('/api/admin/proposals', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          negotiationId: negId,
+          action: 'forward_trade_in',
+          maskedPhotos: item.tradeInImages,
+        }),
+      });
+      if (res.ok) {
+        await loadAdminProposals();
+        const sellerDigits = (item.seller?.whatsapp || item.seller?.phone || '').replace(/\D/g, '');
+        if (sellerDigits) {
+          const origin =
+            typeof window !== 'undefined' && window.location.origin.startsWith('http')
+              ? window.location.origin
+              : 'https://www.propostacasada.com.br';
+          const link = `${origin}/negociacoes/${negId}`;
+          const announcedLabel = item.vehicle
+            ? `${item.vehicle.brand} ${item.vehicle.model}`
+            : 'seu anúncio';
+          const tradeInLabel = item.tradeInVehicle
+            ? `${item.tradeInVehicle.brand} ${item.tradeInVehicle.model} (${item.tradeInVehicle.manufactureYear})`
+            : 'veículo na permuta';
+          const cashStr =
+            item.offer && item.offer.cashComplement > 0
+              ? ` + volta de ${formatBRL(item.offer.cashComplement)}`
+              : '';
+          const msg = `Olá ${item.seller?.fullName || ''}! Você recebeu uma proposta de permuta para ${announcedLabel}: ${tradeInLabel}${cashStr}. Nossa moderação já revisou os dados e as fotos (com placas protegidas). Acesse o site para visualizar a proposta e responder com segurança: ${link}`;
+          window.open(
+            buildDirectWhatsAppUrl(sellerDigits, msg),
+            'proposta-casada-whatsapp',
+            'noopener,noreferrer'
+          );
+        }
+      }
+    } finally {
+      setBusyProposalId(null);
+    }
+  };
+
   const handleVerifyAllPending = async () => {
     const pendingVehicles = adminVehicles.filter((v) => {
       const isProperty =
@@ -478,18 +671,121 @@ export default function AdminDashboardPage() {
     void fetchPersistedBanners().then((loaded) => setBanners(loaded));
   }, []);
 
+  // Central de Negociações state
+  const [centralLoading, setCentralLoading] = useState(false);
+  const [centralData, setCentralData] = useState<{
+    indicators: Record<string, number>;
+    rows: Array<{
+      id: string;
+      code: string;
+      vehicleId: string;
+      vehiclePhoto: string;
+      vehicleTitle: string;
+      vehicleSubtitle?: string;
+      dealTypes?: string[];
+      desiredTradeIn?: string;
+      publicPrice: number;
+      askingPrice: number;
+      minConfidentialPrice?: number;
+      tradeInValue?: number;
+      cashComplement?: number;
+      latestProposalAmount: number;
+      colorTier: ProposalColorTier;
+      buyerAlias: string;
+      sellerAlias: string;
+      updatedAt: string;
+      workflowStage: NegotiationWorkflowStage;
+      awaitingParty: string;
+      modality?: 'cash_only' | 'trade_in_plus_cash';
+    }>;
+    whatsappNotifications: Array<{
+      id: string;
+      negotiationId: string;
+      recipientPhone: string;
+      colorTier: ProposalColorTier;
+      messageBody: string;
+      status: string;
+      errorMessage?: string;
+      retryCount: number;
+      createdAt: string;
+    }>;
+    contactLeakAttempts: Array<{
+      id: string;
+      negotiationId: string;
+      senderRole: string;
+      rawContent: string;
+      detectedFlags: string[];
+      createdAt: string;
+    }>;
+  } | null>(null);
+  const [centralSearch, setCentralSearch] = useState('');
+  const [centralTierFilter, setCentralTierFilter] = useState<'all' | ProposalColorTier>('all');
+  const [centralStageFilter, setCentralStageFilter] = useState<'all' | NegotiationWorkflowStage>('all');
+  const [selectedCentralRowId, setSelectedCentralRowId] = useState<string | null>(null);
+  const [selectedProposalByVehicle, setSelectedProposalByVehicle] = useState<Record<string, string>>({});
+  const [advancingStage, setAdvancingStage] = useState(false);
+
+  const handleAdvanceCentralStage = async (
+    negotiationId: string,
+    toStage: NegotiationWorkflowStage
+  ) => {
+    setAdvancingStage(true);
+    try {
+      const res = await fetch('/api/admin/central', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': 'admin-1',
+        },
+        body: JSON.stringify({
+          action: 'advance_stage',
+          negotiationId,
+          toStage,
+        }),
+      });
+      if (res.ok) {
+        await loadCentralData();
+      }
+    } finally {
+      setAdvancingStage(false);
+    }
+  };
+
+  const loadCentralData = async () => {
+    setCentralLoading(true);
+    try {
+      const res = await fetch('/api/admin/central', {
+        headers: { 'x-user-id': 'admin-1' },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCentralData(data);
+      }
+    } finally {
+      setCentralLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (unlocked && activeTab === 'aprovacao') {
       loadAdminVehicles();
+      loadAdminProposals();
     }
     if (unlocked && activeTab === 'propostas') {
       loadAdminProposals();
     }
+    if (unlocked && activeTab === 'banners') {
+      void fetchPersistedBanners().then((loaded) => setBanners(loaded));
+    }
+    if (unlocked && activeTab === 'central-negociacoes') {
+      void loadCentralData();
+    }
   }, [unlocked, activeTab]);
 
-  const persistBanners = (next: BannerItem[]) => {
+  const persistBanners = async (next: BannerItem[]) => {
     setBanners(next);
-    void savePersistedBanners(next);
+    return await savePersistedBanners(next);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -520,6 +816,7 @@ export default function AdminDashboardPage() {
       return;
     }
     setSavingBanner(true);
+    setBannerMsg('Processando e salvando banner...');
     try {
       const targetW = 764;
       const targetH = 180;
@@ -548,7 +845,19 @@ export default function AdminDashboardPage() {
             ? newBannerSubcategory
             : undefined,
       };
-      persistBanners([...banners, item]);
+      // Garante que estamos somando com a lista mais recente do servidor
+      const latestServer = await fetchPersistedBanners();
+      const baseList = latestServer.length > banners.length ? latestServer : banners;
+      const result = await persistBanners([...baseList, item]);
+      if (!result.ok) {
+        setBannerMsg(
+          result.error
+            ? `Banner salvo localmente, mas houve falha ao gravar no servidor: ${result.error}`
+            : 'Não foi possível confirmar o salvamento no servidor.'
+        );
+        return;
+      }
+
       setNewTitle('');
       setNewLinkUrl('');
       setNewImageUrl('');
@@ -613,7 +922,7 @@ export default function AdminDashboardPage() {
     field: K,
     value: BannerItem[K]
   ) => {
-    persistBanners(banners.map((b) => (b.id === id ? { ...b, [field]: value } : b)));
+    void persistBanners(banners.map((b) => (b.id === id ? { ...b, [field]: value } : b)));
   };
 
   const moveBanner = (index: number, direction: -1 | 1) => {
@@ -622,11 +931,11 @@ export default function AdminDashboardPage() {
     const copy = [...banners];
     const [removed] = copy.splice(index, 1);
     copy.splice(target, 0, removed);
-    persistBanners(copy);
+    void persistBanners(copy);
   };
 
   const removeBanner = (id: string) => {
-    persistBanners(banners.filter((b) => b.id !== id));
+    void persistBanners(banners.filter((b) => b.id !== id));
   };
 
   if (!unlocked) {
@@ -752,61 +1061,311 @@ export default function AdminDashboardPage() {
 
             {/* Filtros de status */}
             <div className="mt-3 flex flex-wrap gap-2">
-              {[
-                {
-                  id: 'all' as const,
-                  label: `Todos (${adminVehicles.length})`,
-                },
-                {
-                  id: 'pending' as const,
-                  label: `Pendentes (${adminVehicles.filter((v) => v.moderationStatus === 'pending').length})`,
-                },
-                {
-                  id: 'approved' as const,
-                  label: `Aprovados (${adminVehicles.filter((v) => (v.moderationStatus ?? 'approved') === 'approved').length})`,
-                },
-                {
-                  id: 'paused' as const,
-                  label: `Pausados (${adminVehicles.filter((v) => v.moderationStatus === 'paused').length})`,
-                },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStatusFilter(f.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    statusFilter === f.id
-                      ? 'bg-logo-purple text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+              {(() => {
+                const tradeInProposalsCount = adminProposals.filter(
+                  (p) => p.negotiation.modality === 'trade_in_plus_cash' && p.tradeInVehicle
+                ).length;
+                const pendingTradeInsCount = adminProposals.filter(
+                  (p) =>
+                    p.negotiation.modality === 'trade_in_plus_cash' &&
+                    p.tradeInVehicle &&
+                    !p.negotiation.adminStage
+                ).length;
+                return [
+                  {
+                    id: 'all' as const,
+                    label: `Todos (${adminVehicles.length + tradeInProposalsCount})`,
+                  },
+                  {
+                    id: 'pending' as const,
+                    label: `Pendentes (${
+                      adminVehicles.filter((v) => v.moderationStatus === 'pending').length +
+                      pendingTradeInsCount
+                    })`,
+                  },
+                  {
+                    id: 'permutas' as const,
+                    label: `Veículos de Permuta (${tradeInProposalsCount})`,
+                  },
+                  {
+                    id: 'approved' as const,
+                    label: `Aprovados (${adminVehicles.filter((v) => (v.moderationStatus ?? 'approved') === 'approved').length})`,
+                  },
+                  {
+                    id: 'paused' as const,
+                    label: `Pausados (${adminVehicles.filter((v) => v.moderationStatus === 'paused').length})`,
+                  },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      statusFilter === f.id
+                        ? 'bg-logo-purple text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ));
+              })()}
             </div>
           </section>
 
-          {/* Caixas de 1024 x 250 px: Esquerda (12 fotos 4x3) | Direita (Dados + WhatsApp + Aprovar/Pausar/Deletar) */}
+          {/* Caixas de 1024 x 268 px: Anúncios + Veículos da Permuta (mesmo formato) */}
           {loadingVehicles && adminVehicles.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
               Carregando anúncios para monitoramento...
             </div>
           ) : (
             (() => {
-              const visible = adminVehicles.filter((v) =>
-                statusFilter === 'all'
-                  ? true
-                  : (v.moderationStatus ?? 'approved') === statusFilter
-              );
-              if (visible.length === 0) {
+              const visibleTradeIns = adminProposals.filter((p) => {
+                if (p.negotiation.modality !== 'trade_in_plus_cash' || !p.tradeInVehicle) {
+                  return false;
+                }
+                if (statusFilter === 'all' || statusFilter === 'permutas') return true;
+                if (statusFilter === 'pending') return !p.negotiation.adminStage;
+                return false;
+              });
+
+              const visible =
+                statusFilter === 'permutas'
+                  ? []
+                  : adminVehicles.filter((v) =>
+                      statusFilter === 'all'
+                        ? true
+                        : (v.moderationStatus ?? 'approved') === statusFilter
+                    );
+
+              if (visible.length === 0 && visibleTradeIns.length === 0) {
                 return (
                   <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs font-semibold text-slate-500">
-                    Nenhum anúncio nesta fila no momento.
+                    Nenhum anúncio ou veículo de permuta nesta fila no momento.
                   </div>
                 );
               }
               return (
                 <div className="space-y-4">
+                  {/* VEÍCULOS DA PERMUTA (mesmo formato do anúncio, com selo "Veículo da Permuta" no canto superior direito) */}
+                  {visibleTradeIns.map((item) => {
+                    const neg = item.negotiation;
+                    const tiv = item.tradeInVehicle!;
+                    const photos = item.tradeInImages.filter(Boolean);
+                    const plateCheck = plateChecks[neg.id] ?? {
+                      status: 'idle' as const,
+                      platesFound: 0,
+                      photosWithPlates: [],
+                    };
+                    const isForwarded = Boolean(neg.adminStage);
+
+                    return (
+                      <article
+                        key={`permuta-${neg.id}`}
+                        className="flex w-full max-w-[1024px] flex-col overflow-hidden rounded-2xl border-2 border-logo-purple/40 bg-white shadow-xs md:h-[268px] md:flex-row"
+                      >
+                        {/* METADE ESQUERDA (512 x 268): até 12 fotos 4x3 do Veículo da Permuta */}
+                        <div className="grid h-[220px] w-full shrink-0 grid-cols-4 grid-rows-3 gap-1 bg-slate-900 p-1.5 md:h-full md:w-1/2">
+                          {Array.from({ length: 12 }, (_, idx) => {
+                            const url = photos[idx];
+                            const hadPlateMasked = plateCheck.photosWithPlates.includes(idx);
+                            return url ? (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setZoomedPhotoUrl(url)}
+                                className="group relative h-full w-full overflow-hidden rounded border border-white/15 bg-black"
+                                title={`Ampliar foto ${idx + 1} do veículo da permuta`}
+                              >
+                                <img
+                                  src={url}
+                                  alt={`Permuta Foto ${idx + 1} - ${tiv.brand} ${tiv.model}`}
+                                  className="h-full w-full object-cover transition group-hover:scale-105"
+                                />
+                                {hadPlateMasked && (
+                                  <span className="absolute left-0.5 top-0.5 rounded bg-logo-green px-1 py-0.5 text-[8px] font-black uppercase text-logo-purple-950 shadow-xs">
+                                    Placa coberta
+                                  </span>
+                                )}
+                                <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] font-bold text-white">
+                                  {idx + 1}
+                                </span>
+                              </button>
+                            ) : (
+                              <div
+                                key={idx}
+                                className="flex h-full w-full items-center justify-center rounded border border-dashed border-white/15 bg-slate-800/60 text-[9px] font-semibold text-slate-500"
+                              >
+                                {idx + 1}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* METADE DIREITA (512 x 268): Veículo da Permuta + Placa + Encaminhar Proposta */}
+                        <div className="flex min-w-0 flex-1 flex-col justify-between p-3 md:h-full md:w-1/2">
+                          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <h3 className="truncate text-sm font-extrabold text-slate-900">
+                                {tiv.brand} {tiv.model} {tiv.version}
+                              </h3>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <span className="rounded-full bg-logo-purple px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-logo-green">
+                                  Veículo da Permuta
+                                </span>
+                                {isForwarded && (
+                                  <span className="rounded-full bg-logo-green px-2 py-0.5 text-[10px] font-extrabold uppercase text-logo-purple-950">
+                                    Encaminhada
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Status da Verificação e Cobertura de Placa */}
+                            <div
+                              className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
+                                plateCheck.status === 'checking'
+                                  ? 'bg-uva-50 text-logo-purple'
+                                  : plateCheck.status === 'masked'
+                                    ? 'bg-logo-green/25 text-logo-purple-950'
+                                    : plateCheck.status === 'clean'
+                                      ? 'bg-emerald-50 text-emerald-800'
+                                      : plateCheck.status === 'error'
+                                        ? 'bg-red-50 text-red-700'
+                                        : 'bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                {plateCheck.status === 'checking' ? (
+                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                ) : plateCheck.status === 'masked' ||
+                                  plateCheck.status === 'clean' ? (
+                                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                ) : (
+                                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  {plateCheck.status === 'checking'
+                                    ? `Verificando e cobrindo placas (${plateCheck.progress ?? '...'})`
+                                    : plateCheck.status === 'masked'
+                                      ? `${plateCheck.platesFound} placa(s) coberta(s) • Apto p/ encaminhar`
+                                      : plateCheck.status === 'clean'
+                                        ? 'Nenhuma placa aparente • Apto p/ encaminhar'
+                                        : plateCheck.status === 'error'
+                                          ? `Erro: ${plateCheck.error}`
+                                          : 'Revise dados e cubra placas antes de encaminhar'}
+                                </span>
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-slate-700 sm:grid-cols-3">
+                              <span>
+                                <strong>Ano:</strong> {tiv.manufactureYear}
+                              </span>
+                              <span>
+                                <strong>KM:</strong> {tiv.mileage.toLocaleString('pt-BR')} km
+                              </span>
+                              <span>
+                                <strong>Comb.:</strong> {tiv.fuel}
+                              </span>
+                              <span>
+                                <strong>Câmbio:</strong> {tiv.transmission}
+                              </span>
+                              <span className="col-span-2 truncate">
+                                <strong>Local:</strong> {tiv.city}/{tiv.state}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-50 p-1.5 text-[11px]">
+                              <div>
+                                <span className="block text-[9px] font-bold uppercase text-slate-500">
+                                  Veículo da Permuta
+                                </span>
+                                <strong className="text-slate-900">
+                                  {formatBRL(tiv.declaredValue)}
+                                </strong>
+                              </div>
+                              <div>
+                                <span className="block text-[9px] font-bold uppercase text-slate-500">
+                                  + Volta em Dinheiro
+                                </span>
+                                <strong className="text-emerald-700">
+                                  {formatBRL(item.offer?.cashComplement ?? 0)}
+                                </strong>
+                              </div>
+                            </div>
+
+                            <div className="space-y-0.5 text-[11px] text-slate-600">
+                              <p className="truncate text-logo-purple">
+                                <strong>Para o anúncio:</strong>{' '}
+                                {item.vehicle
+                                  ? `${item.vehicle.brand} ${item.vehicle.model} (${item.vehicle.manufactureYear})`
+                                  : neg.code}
+                              </p>
+                              <p className="truncate">
+                                <strong>Anunciante (recebe):</strong>{' '}
+                                {item.seller?.fullName || neg.sellerId}{' '}
+                                {item.seller?.whatsapp ? `• ${item.seller.whatsapp}` : ''}
+                              </p>
+                              <p className="truncate">
+                                <strong>Proponente (envia):</strong>{' '}
+                                {item.buyer?.fullName || neg.buyerId}{' '}
+                                {item.buyer?.whatsapp ? `• ${item.buyer.whatsapp}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Botões: Cobrir Placa, Encaminhar Proposta (Site + Aviso WhatsApp), Ver Sala, Deletar */}
+                          <div className="mt-2 grid shrink-0 grid-cols-2 gap-1.5 border-t border-slate-100 pt-2 sm:grid-cols-4">
+                            <button
+                              type="button"
+                              disabled={
+                                plateCheck.status === 'checking' || busyProposalId === neg.id
+                              }
+                              onClick={() => handleVerifyTradeInPlates(item)}
+                              className="inline-flex items-center justify-center gap-1 rounded-lg bg-logo-purple px-2 py-1.5 text-[10.5px] font-extrabold text-white transition hover:bg-logo-purple-light disabled:opacity-50"
+                              title="Verificar e cobrir placas nas fotos do veículo da permuta"
+                            >
+                              {plateCheck.status === 'checking' ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              ) : (
+                                <ScanSearch className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                {plateCheck.status === 'checking' ? 'Checando...' : 'Cobrir Placa'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busyProposalId === neg.id}
+                              onClick={() => handleForwardTradeInProposal(item)}
+                              className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-logo-green px-2 py-1.5 text-[11px] font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                              title="Libera no ambiente de negociação do site e abre o WhatsApp do anunciante com aviso + link"
+                            >
+                              <Send className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {isForwarded
+                                  ? 'Reenviar Aviso WhatsApp'
+                                  : 'Encaminhar Proposta'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busyProposalId === neg.id}
+                              onClick={() => handleDeleteProposal(neg.id, neg.code)}
+                              className="inline-flex items-center justify-center gap-1 rounded-lg bg-red-600 px-2 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-red-700 disabled:opacity-45"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Deletar</span>
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+
                   {visible.map((v) => {
                     const photos =
                       v.images && v.images.length > 0
@@ -830,9 +1389,10 @@ export default function AdminDashboardPage() {
                       plateCheck.status === 'masked';
                     const phoneDigits = (v.sellerWhatsapp ?? '').replace(/\D/g, '');
                     const waUrl = phoneDigits
-                      ? `https://wa.me/55${phoneDigits}?text=${encodeURIComponent(
+                      ? buildDirectWhatsAppUrl(
+                          phoneDigits,
                           `Olá ${v.sellerName || ''}, aqui é a moderação da Proposta Casada sobre o seu anúncio ${v.brand} ${v.model} (${v.manufactureYear}).`
-                        )}`
+                        )
                       : null;
 
                     return (
@@ -1097,15 +1657,43 @@ export default function AdminDashboardPage() {
                               <span>Pausar</span>
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={busyVehicleId === v.id}
-                              onClick={() => handleModerateVehicle(v.id, 'delete')}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg bg-red-600 px-2 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-red-700 disabled:opacity-45"
-                            >
-                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                              <span>Deletar</span>
-                            </button>
+                            <div className="flex flex-col gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewingTextVehicle(v);
+                                  setDraftReviewText(v.sellerNotes ?? '');
+                                }}
+                                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${
+                                  v.textReviewed
+                                    ? 'bg-logo-green text-logo-purple-950 hover:bg-logo-green-hover'
+                                    : v.sellerNotes &&
+                                        detectPIIAndContactLeaks(v.sellerNotes).isSuspicious
+                                      ? 'bg-red-100 text-red-800 ring-1 ring-red-400 hover:bg-red-200'
+                                      : 'bg-uva-100 text-logo-purple hover:bg-uva-200'
+                                }`}
+                                title={
+                                  v.textReviewed
+                                    ? 'Texto revisado (clique para ver ou editar novamente)'
+                                    : 'Abrir caixa de 600 caracteres para ler e revisar o texto do anunciante'
+                                }
+                              >
+                                <FileText className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {v.textReviewed ? 'Texto revisado' : 'Revisar texto'}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={busyVehicleId === v.id}
+                                onClick={() => handleModerateVehicle(v.id, 'delete')}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-red-600 px-2 py-1 text-[10.5px] font-extrabold text-white transition hover:bg-red-700 disabled:opacity-45"
+                              >
+                                <Trash2 className="h-3 w-3 shrink-0" />
+                                <span>Deletar</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </article>
@@ -1221,10 +1809,8 @@ export default function AdminDashboardPage() {
               };
 
               const buildWhatsAppLink = (rawPhone?: string, text?: string) => {
-                const digits = (rawPhone ?? '').replace(/\D/g, '');
-                if (!digits) return '';
-                const intl = digits.startsWith('55') ? digits : `55${digits}`;
-                return `https://wa.me/${intl}?text=${encodeURIComponent(text ?? '')}`;
+                const url = buildDirectWhatsAppUrl(rawPhone, text);
+                return url === '#' ? '' : url;
               };
 
               return (
@@ -2152,6 +2738,421 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {activeTab === 'central-negociacoes' && (
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Central de Negociações Monitoradas
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Acompanhamento de propostas, classificação por cor (Vermelho / Amarelo / Verde), estágios e notificações WhatsApp.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadCentralData()}
+                className="rounded-xl bg-logo-purple px-4 py-2 text-xs font-extrabold text-white hover:bg-logo-purple-light"
+              >
+                {centralLoading ? 'Atualizando...' : 'Atualizar Central'}
+              </button>
+            </div>
+
+            {centralData && (
+              <>
+                {/* 10 Indicadores em uma única linha horizontal no desktop */}
+                <div className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:grid-cols-10">
+                  {[
+                    { label: 'Negociações Ativas', value: centralData.indicators.negociacoesAtivas ?? 0, tone: 'bg-slate-50 text-slate-900' },
+                    { label: 'Total Propostas', value: centralData.indicators.totalPropostasRecebidas ?? 0, tone: 'bg-slate-50 text-slate-900' },
+                    { label: 'Aguard. Vendedor', value: centralData.indicators.aguardandoVendedor ?? 0, tone: 'bg-slate-50 text-slate-900' },
+                    { label: 'Aguard. Comprador', value: centralData.indicators.aguardandoComprador ?? 0, tone: 'bg-slate-50 text-slate-900' },
+                    { label: 'Abaixo Mínimo', value: centralData.indicators.ofertasAbaixoMinimo ?? 0, tone: 'bg-red-50 text-red-700 border-red-200' },
+                    { label: 'Atingiu Mínimo', value: centralData.indicators.atingiramMinimo ?? 0, tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+                    { label: 'Atingiu Pedido', value: centralData.indicators.atingiramPedido ?? 0, tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+                    { label: 'Fechamento', value: centralData.indicators.emFaseFechamento ?? 0, tone: 'bg-slate-50 text-slate-900' },
+                    { label: 'Concluídas', value: centralData.indicators.concluidas ?? 0, tone: 'bg-emerald-50 text-emerald-800' },
+                    { label: 'Cancel./Recus.', value: centralData.indicators.canceladas ?? 0, tone: 'bg-slate-50 text-slate-600' },
+                  ].map((ind) => (
+                    <div
+                      key={ind.label}
+                      className={`flex flex-col justify-between rounded-xl border border-slate-200 p-2 text-center ${ind.tone}`}
+                    >
+                      <p className="text-[10px] font-bold leading-tight opacity-85">{ind.label}</p>
+                      <p className="mt-1 text-base font-black">{ind.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Filtros */}
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={centralSearch}
+                    onChange={(e) => setCentralSearch(e.target.value)}
+                    placeholder="Buscar por código, veículo, comprador ou vendedor..."
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                  />
+                  <select
+                    value={centralTierFilter}
+                    onChange={(e) => setCentralTierFilter(e.target.value as 'all' | ProposalColorTier)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900"
+                  >
+                    <option value="all">Todas as classificações</option>
+                    <option value="red">Vermelho (abaixo do mínimo)</option>
+                    <option value="yellow">Amarelo (mínimo atingido)</option>
+                    <option value="green">Verde (preço pedido atingido)</option>
+                  </select>
+                  <select
+                    value={centralStageFilter}
+                    onChange={(e) => setCentralStageFilter(e.target.value as 'all' | NegotiationWorkflowStage)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900"
+                  >
+                    <option value="all">Todos os estágios</option>
+                    {Object.entries(WORKFLOW_STAGE_LABELS).map(([k, lbl]) => (
+                      <option key={k} value={k}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Cards-Banner de 1024 x 250 px por veículo (4 colunas) */}
+                <div className="mt-5 space-y-4">
+                  {(() => {
+                    const filteredRows = centralData.rows.filter((r) => {
+                      if (centralTierFilter !== 'all' && r.colorTier !== centralTierFilter) return false;
+                      if (centralStageFilter !== 'all' && r.workflowStage !== centralStageFilter) return false;
+                      if (centralSearch.trim()) {
+                        const q = centralSearch.toLowerCase();
+                        return (
+                          r.code.toLowerCase().includes(q) ||
+                          r.vehicleTitle.toLowerCase().includes(q) ||
+                          r.buyerAlias.toLowerCase().includes(q) ||
+                          r.sellerAlias.toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    });
+
+                    const groupedByVehicle = new Map<string, typeof filteredRows>();
+                    for (const row of filteredRows) {
+                      const list = groupedByVehicle.get(row.vehicleId) ?? [];
+                      list.push(row);
+                      groupedByVehicle.set(row.vehicleId, list);
+                    }
+
+                    if (groupedByVehicle.size === 0) {
+                      return (
+                        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                          Nenhuma negociação encontrada para os filtros selecionados.
+                        </div>
+                      );
+                    }
+
+                    return Array.from(groupedByVehicle.entries()).map(([vehicleId, list]) => {
+                      // Maiores propostas em cima, menores descendo
+                      const sortedProposals = [...list].sort(
+                        (a, b) => b.latestProposalAmount - a.latestProposalAmount
+                      );
+                      const first = sortedProposals[0];
+                      const activeProposalId =
+                        selectedProposalByVehicle[vehicleId] ?? first.id;
+                      const activeProposal =
+                        sortedProposals.find((p) => p.id === activeProposalId) ?? first;
+
+                      return (
+                        <div
+                          key={vehicleId}
+                          className="mx-auto grid w-full max-w-[1024px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:h-[250px] sm:grid-cols-4"
+                        >
+                          {/* Coluna 1 (Esquerda): Foto horizontal + dados do veículo embaixo */}
+                          <div className="flex flex-col border-b border-slate-100 bg-slate-50/70 p-2.5 sm:border-r sm:border-b-0">
+                            <div className="h-[96px] w-full shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
+                              {first.vehiclePhoto ? (
+                                <img
+                                  src={first.vehiclePhoto}
+                                  alt={first.vehicleTitle}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-[11px] text-slate-400">
+                                  Sem foto
+                                </div>
+                              )}
+                            </div>
+                            <div className="mt-2 min-w-0 space-y-0.5 text-[11px] leading-snug">
+                              <p className="truncate text-xs font-extrabold text-slate-900">
+                                {first.vehicleTitle}
+                              </p>
+                              <p className="truncate font-bold text-logo-purple">
+                                FIPE: {formatBRL(first.publicPrice)}
+                              </p>
+                              <p className="truncate text-slate-600">
+                                <strong className="text-slate-800">Aceita:</strong>{' '}
+                                {first.dealTypes && first.dealTypes.length > 0
+                                  ? first.dealTypes.join(', ').replace(/_/g, ' ')
+                                  : 'Dinheiro ou permuta'}
+                              </p>
+                              <p className="truncate text-slate-600">
+                                <strong className="text-slate-800">Troca por:</strong>{' '}
+                                {first.desiredTradeIn || 'A combinar'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Colunas 2 e 3 (Meio): Caixa com pequenos cards das propostas (maior -> menor) */}
+                          <div className="flex flex-col border-b border-slate-100 p-3 sm:col-span-2 sm:border-r sm:border-b-0">
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+                                Propostas Recebidas (Maior → Menor)
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                Clique para ver na 4ª coluna
+                              </span>
+                            </div>
+                            <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+                              {sortedProposals.map((prop) => {
+                                const isSelected = prop.id === activeProposal.id;
+                                return (
+                                  <button
+                                    key={prop.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedProposalByVehicle((prev) => ({
+                                        ...prev,
+                                        [vehicleId]: prop.id,
+                                      }))
+                                    }
+                                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                                      isSelected
+                                        ? 'border-logo-purple bg-uva-50/70 ring-1 ring-logo-purple/30'
+                                        : 'border-slate-200 bg-slate-50/60 hover:border-logo-purple/40'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[10px] font-extrabold text-logo-purple">
+                                          {prop.code}
+                                        </span>
+                                        {(() => {
+                                          const stageBadge =
+                                            prop.workflowStage === 'ANUNCIO_PUBLICADO'
+                                              ? {
+                                                  label: '1º Etapa — Anúncio do Veículo',
+                                                  cls: 'bg-sky-100 text-sky-800 border-sky-300',
+                                                }
+                                              : prop.workflowStage === 'NEGOCIO_ACEITO' ||
+                                                  prop.workflowStage === 'CONCLUIDO'
+                                                ? {
+                                                    label: '3º Etapa — Fechar Negócio + Contrato',
+                                                    cls: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                                                  }
+                                                : prop.workflowStage === 'RECUSADO' ||
+                                                    prop.workflowStage === 'CONTRAPROPOSTA'
+                                                  ? {
+                                                      label: '4º Etapa — Solicitar Nova Proposta',
+                                                      cls: 'bg-rose-100 text-rose-800 border-rose-300',
+                                                    }
+                                                  : prop.workflowStage === 'EM_AVALIACAO'
+                                                    ? {
+                                                        label: '5º Etapa — Refazer (Veículo ou R$)',
+                                                        cls: 'bg-amber-100 text-amber-800 border-amber-300',
+                                                      }
+                                                    : {
+                                                        label: '2º Etapa — Proposta Permuta + R$',
+                                                        cls: 'bg-purple-100 text-purple-800 border-purple-300',
+                                                      };
+                                          return (
+                                            <span
+                                              className={`truncate rounded-md border px-1.5 py-0.5 text-[9.5px] font-extrabold ${stageBadge.cls}`}
+                                            >
+                                              {stageBadge.label}
+                                            </span>
+                                          );
+                                        })()}
+                                      </div>
+                                      <p className="text-xs font-black text-slate-900">
+                                        {formatBRL(prop.latestProposalAmount)}{' '}
+                                        <span className="text-[10px] font-semibold text-slate-500">
+                                          ({prop.modality === 'trade_in_plus_cash'
+                                            ? 'Troca + R$'
+                                            : 'Dinheiro'})
+                                        </span>
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase ${
+                                        prop.colorTier === 'green'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : prop.colorTier === 'yellow'
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : 'bg-red-100 text-red-700'
+                                      }`}
+                                    >
+                                      {prop.colorTier === 'green'
+                                        ? 'Verde'
+                                        : prop.colorTier === 'yellow'
+                                          ? 'Amarelo'
+                                          : 'Vermelho'}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Coluna 4 (Direita): Visor detalhado da proposta selecionada */}
+                          <div className="flex flex-col justify-between bg-slate-50/50 p-3">
+                            <div className="space-y-1 text-[11px]">
+                              <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                                <span className="font-bold text-slate-500">Preço FIPE:</span>
+                                <span className="font-extrabold text-slate-900">
+                                  {formatBRL(activeProposal.publicPrice)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                                <span className="font-bold text-slate-500">Preço Pedido:</span>
+                                <span className="font-extrabold text-slate-900">
+                                  {formatBRL(activeProposal.askingPrice)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                                <span className="font-bold text-slate-500">Preço Mínimo:</span>
+                                <span className="font-extrabold text-red-700">
+                                  {formatBRL(activeProposal.minConfidentialPrice)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                                <span className="font-bold text-slate-500">Carro Permuta:</span>
+                                <span className="font-extrabold text-logo-purple">
+                                  {activeProposal.tradeInValue
+                                    ? formatBRL(activeProposal.tradeInValue)
+                                    : '—'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-500">Diferença em R$:</span>
+                                <span className="font-extrabold text-emerald-700">
+                                  {formatBRL(activeProposal.cashComplement ?? activeProposal.latestProposalAmount)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="mt-1.5 space-y-1">
+                              <div className="grid grid-cols-2 gap-1">
+                                {[1, 2, 3, 4].map((n) => (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                                  >
+                                    Reservado
+                                  </button>
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={advancingStage}
+                                onClick={() =>
+                                  void handleAdvanceCentralStage(
+                                    activeProposal.id,
+                                    'EM_AVALIACAO'
+                                  )
+                                }
+                                className="w-full rounded-xl bg-logo-green px-3 py-1.5 text-[11px] font-extrabold uppercase text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                              >
+                                Enviar proposta ao vendedor
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+
+                {/* Painel de Monitoramento Interno (dentro do Admin, sem sair para tela de cliente) */}
+                {(() => {
+                  const selectedRow = centralData.rows.find((r) => r.id === selectedCentralRowId);
+                  if (!selectedRow) return null;
+                  return (
+                    <div className="mt-5 rounded-2xl border-2 border-logo-purple/30 bg-uva-50/40 p-5 space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-logo-purple/15 pb-3">
+                        <div>
+                          <span className="rounded-full bg-logo-purple px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                            Monitoramento Admin • {selectedRow.code}
+                          </span>
+                          <h3 className="mt-1.5 text-base font-extrabold text-slate-900">
+                            {selectedRow.vehicleTitle}
+                          </h3>
+                          <p className="text-xs font-semibold text-slate-600">
+                            {selectedRow.buyerAlias} ↔ {selectedRow.sellerAlias}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCentralRowId(null)}
+                          className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Fechar monitoramento
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                          <p className="text-[11px] font-bold text-slate-500">Valor Público (FIPE)</p>
+                          <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                            {formatBRL(selectedRow.publicPrice)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                          <p className="text-[11px] font-bold text-slate-500">Última Proposta</p>
+                          <p className="mt-0.5 text-sm font-extrabold text-logo-purple">
+                            {formatBRL(selectedRow.latestProposalAmount)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                          <p className="text-[11px] font-bold text-slate-500">Classificação</p>
+                          <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                            {selectedRow.colorTier === 'green'
+                              ? 'Verde (Pedido atingido)'
+                              : selectedRow.colorTier === 'yellow'
+                                ? 'Amarelo (Mínimo atingido)'
+                                : 'Vermelho (Abaixo do mínimo)'}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                          <p className="text-[11px] font-bold text-slate-500">Estágio Atual</p>
+                          <select
+                            disabled={advancingStage}
+                            value={selectedRow.workflowStage}
+                            onChange={(e) =>
+                              void handleAdvanceCentralStage(
+                                selectedRow.id,
+                                e.target.value as NegotiationWorkflowStage
+                              )
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-900"
+                          >
+                            {Object.entries(WORKFLOW_STAGE_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>
+                                {lbl}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
       {activeTab.startsWith('reservado') && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xs">
           <h2 className="text-sm font-extrabold text-slate-800">Reservado</h2>
@@ -2285,6 +3286,94 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para Revisar e Editar Texto Livre (600 caracteres) do Anunciante */}
+      {reviewingTextVehicle && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setReviewingTextVehicle(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Revisar texto do anúncio"
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border-2 border-logo-purple bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-logo-purple">
+                  Revisar texto — Fale sobre o veículo
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {reviewingTextVehicle.brand} {reviewingTextVehicle.model} (
+                  {reviewingTextVehicle.manufactureYear})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingTextVehicle(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Fechar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const pii = detectPIIAndContactLeaks(draftReviewText);
+              return (
+                <div className="mt-3 space-y-3">
+                  {pii.isSuspicious && (
+                    <div className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                      Atenção: possível telefone, WhatsApp ou contato detectado no texto (
+                      {pii.flags.map((f) => f.match).join(', ')}). Apague antes de aprovar!
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-700">
+                        Texto do anunciante (edite para remover contatos, se necessário)
+                      </label>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {draftReviewText.length}/600
+                      </span>
+                    </div>
+                    <textarea
+                      rows={6}
+                      maxLength={600}
+                      value={draftReviewText}
+                      onChange={(e) => setDraftReviewText(e.target.value)}
+                      placeholder="Nenhum texto livre informado pelo anunciante."
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-logo-purple focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setReviewingTextVehicle(null)}
+                      className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingTextReview}
+                      onClick={handleSaveReviewedText}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-logo-green px-5 py-2 text-xs font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {savingTextReview ? 'Salvando...' : 'Revisado'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

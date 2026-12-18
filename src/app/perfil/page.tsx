@@ -20,6 +20,13 @@ import {
 import { useActiveUser } from '@/components/ActiveUserProvider';
 import { AuthGate } from '@/components/AuthGate';
 import {
+  BRAZIL_STATES,
+  CAMPO_GRANDE_NEIGHBORHOODS,
+  UNLOCKED_PROFILE_CITIES_BY_UF,
+  UNLOCKED_PROFILE_UFS,
+  getCitiesByUF,
+} from '@/lib/geo/brazil-locations';
+import {
   compareSelfieWithCnhImage,
   FaceComparisonResult,
   processCnhDigitalPdf,
@@ -32,15 +39,39 @@ function formatWhatsapp(raw: string): string {
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
+function formatCep(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
 export default function PerfilPage() {
   const router = useRouter();
   const { userId, currentUser, userEmail, isAuthenticated, logout } = useActiveUser();
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  // Etapa 2: WhatsApp (com confirmação por código) + Endereço
   const [whatsapp, setWhatsapp] = useState('');
+  const [whatsappVerified, setWhatsappVerified] = useState(false);
+  const [sentCode, setSentCode] = useState('');
+  const [codeInput, setCodeInput] = useState('');
+  const [codeFeedback, setCodeFeedback] = useState('');
+  const [savingStage2, setSavingStage2] = useState(false);
+  const [stage2Error, setStage2Error] = useState('');
+  const [showStage2ReadyModal, setShowStage2ReadyModal] = useState(false);
 
-  // Dados extraídos da CNH Digital
+  // Endereço do usuário (ViaCEP ou manual; MS e Campo Grande travados inicialmente)
+  const [cep, setCep] = useState('');
+  const [street, setStreet] = useState('');
+  const [streetNumber, setStreetNumber] = useState('');
+  const [neighborhood, setNeighborhood] = useState('');
+  const [addressUf, setAddressUf] = useState('MS');
+  const [addressCity, setAddressCity] = useState('Campo Grande');
+  const [loadingCep, setLoadingCep] = useState(false);
+  const [cepFeedback, setCepFeedback] = useState('');
+
+  // Etapa 3: Dados extraídos da CNH Digital + Placa/RENAVAM
   const [cpf, setCpf] = useState('');
   const [rg, setRg] = useState('');
   const [localCityUf, setLocalCityUf] = useState('');
@@ -49,6 +80,9 @@ export default function PerfilPage() {
   const [cnhImageDataUrl, setCnhImageDataUrl] = useState('');
   const [parsingPdf, setParsingPdf] = useState(false);
   const [pdfFeedback, setPdfFeedback] = useState('');
+  const [plateNumber, setPlateNumber] = useState('');
+  const [renavam, setRenavam] = useState('');
+  const [platePhotoDataUrl, setPlatePhotoDataUrl] = useState('');
 
   // Reconhecimento facial com armação oval
   const [cameraActive, setCameraActive] = useState(false);
@@ -63,6 +97,7 @@ export default function PerfilPage() {
   const [saveError, setSaveError] = useState('');
 
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const platePhotoInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -83,12 +118,27 @@ export default function PerfilPage() {
         if (p.fullName) setFullName(p.fullName);
         if (p.email) setEmail(p.email);
         if (p.whatsapp) setWhatsapp(p.whatsapp);
+        if (p.whatsappVerified) setWhatsappVerified(true);
+        if (p.cep) setCep(p.cep);
+        if (p.street) setStreet(p.street);
+        if (p.streetNumber) setStreetNumber(p.streetNumber);
+        if (p.neighborhood) setNeighborhood(p.neighborhood);
+        if (p.state && UNLOCKED_PROFILE_UFS.includes(p.state)) setAddressUf(p.state);
+        if (
+          p.city &&
+          (UNLOCKED_PROFILE_CITIES_BY_UF[p.state || 'MS'] ?? []).includes(p.city)
+        ) {
+          setAddressCity(p.city);
+        }
         if (p.cpf) setCpf(p.cpf);
         if (p.rg) setRg(p.rg);
         if (p.cnhNumber) setLocalCityUf(p.cnhNumber);
         if (p.birthDate) setBirthDate(p.birthDate);
         if (p.cnhFileName) setCnhFileName(p.cnhFileName);
         if (p.cnhImageDataUrl) setCnhImageDataUrl(p.cnhImageDataUrl);
+        if (p.plateNumber) setPlateNumber(p.plateNumber);
+        if (p.renavam) setRenavam(p.renavam);
+        if (p.platePhotoDataUrl) setPlatePhotoDataUrl(p.platePhotoDataUrl);
         if (p.selfieImageDataUrl) setSelfieDataUrl(p.selfieImageDataUrl);
         if (p.faceVerified) {
           setFaceResult({
@@ -100,13 +150,53 @@ export default function PerfilPage() {
         }
         const hasWhatsapp =
           typeof p.whatsapp === 'string' && p.whatsapp.replace(/\D/g, '').length >= 10;
-        if (hasWhatsapp && (p.faceVerified || p.cpf || p.fullName)) {
+        const hasAddress = Boolean(p.street && p.streetNumber && p.neighborhood);
+        if (hasWhatsapp && p.whatsappVerified && hasAddress) {
+          window.localStorage.setItem('mp_stage2_completed', 'true');
+        }
+        if (hasWhatsapp && p.faceVerified) {
           window.localStorage.setItem('mp_profile_completed', 'true');
+          window.localStorage.setItem('mp_stage2_completed', 'true');
           window.dispatchEvent(new Event('mp-profile-updated'));
         }
       })
       .catch(() => {});
   }, [isAuthenticated, userId, currentUser.label, userEmail]);
+
+  const handleCepChange = async (raw: string) => {
+    const formatted = formatCep(raw);
+    setCep(formatted);
+    setCepFeedback('');
+    const digits = formatted.replace(/\D/g, '');
+    if (digits.length !== 8) return;
+
+    setLoadingCep(true);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+      const data = await res.json();
+      if (data?.erro) {
+        setCepFeedback('CEP não encontrado. Preencha Rua, Nº e Bairro manualmente.');
+        return;
+      }
+      if (data.logradouro) setStreet(String(data.logradouro));
+      if (data.bairro) setNeighborhood(String(data.bairro));
+      if (data.uf && UNLOCKED_PROFILE_UFS.includes(data.uf)) {
+        setAddressUf(data.uf);
+      }
+      if (
+        data.localidade &&
+        (UNLOCKED_PROFILE_CITIES_BY_UF[data.uf || 'MS'] ?? []).includes(data.localidade)
+      ) {
+        setAddressCity(data.localidade);
+      } else if (data.localidade && data.localidade !== 'Campo Grande') {
+        setCepFeedback('Atendimento inicial exclusivo para Campo Grande - MS.');
+      }
+    } catch {
+      setCepFeedback('Não foi possível consultar o CEP agora. Você pode preencher manualmente.');
+    } finally {
+      setLoadingCep(false);
+    }
+  };
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -240,11 +330,146 @@ export default function PerfilPage() {
     }
   };
 
+  const handleSendWhatsappCode = async () => {
+    const digits = whatsapp.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setCodeFeedback('Informe um número de WhatsApp válido com DDD antes de enviar o código.');
+      return;
+    }
+    setCodeFeedback('Enviando código para o seu WhatsApp...');
+    try {
+      const res = await fetch('/api/whatsapp-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({ userId, whatsapp }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSentCode('');
+        setWhatsappVerified(false);
+        setCodeFeedback(
+          data.error ?? 'Não foi possível enviar o código diretamente para o seu WhatsApp.'
+        );
+        return;
+      }
+      setSentCode('sent');
+      setCodeInput('');
+      setWhatsappVerified(false);
+      setCodeFeedback(
+        'Código de 6 dígitos enviado para o seu WhatsApp! Abra seu WhatsApp e digite o código recebido abaixo.'
+      );
+    } catch {
+      setCodeFeedback('Erro de conexão ao tentar enviar código pelo WhatsApp.');
+    }
+  };
+
+  const handleVerifyWhatsappCode = async () => {
+    if (!sentCode) {
+      setCodeFeedback('Clique em "Enviar código" primeiro.');
+      return;
+    }
+    if (codeInput.trim().length !== 6) {
+      setCodeFeedback('Digite os 6 dígitos recebidos no seu WhatsApp.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/whatsapp-otp', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({
+          userId,
+          whatsapp,
+          code: codeInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        setCodeFeedback(data.error ?? 'Código incorreto. Verifique os 6 dígitos no seu WhatsApp.');
+        return;
+      }
+      setWhatsappVerified(true);
+      setCodeFeedback('Celular / WhatsApp confirmado com sucesso!');
+    } catch {
+      setCodeFeedback('Erro de conexão ao confirmar o código.');
+    }
+  };
+
+  const handleSaveStage2 = async () => {
+    setStage2Error('');
+    const digits = whatsapp.replace(/\D/g, '');
+    if (digits.length < 10 || !whatsappVerified) {
+      setStage2Error('Confirme seu número de celular (WhatsApp) pelo código de 6 dígitos primeiro.');
+      return;
+    }
+    if (!street.trim() || !streetNumber.trim() || !neighborhood.trim()) {
+      setStage2Error('Preencha Rua, Nº e Bairro (ou consulte pelo CEP) para concluir a Etapa 2.');
+      return;
+    }
+    setSavingStage2(true);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({
+          userId,
+          fullName,
+          email,
+          whatsapp,
+          whatsappVerified: true,
+          cep,
+          street,
+          streetNumber,
+          neighborhood,
+          state: addressUf,
+          city: addressCity,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStage2Error(json.error ?? 'Erro ao salvar Etapa 2.');
+      } else {
+        window.localStorage.setItem('mp_stage2_completed', 'true');
+        window.dispatchEvent(new Event('mp-profile-updated'));
+        setShowStage2ReadyModal(true);
+      }
+    } catch {
+      setStage2Error('Erro de conexão ao salvar WhatsApp e Endereço.');
+    } finally {
+      setSavingStage2(false);
+    }
+  };
+
+  const handlePlatePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPlatePhotoDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const phoneDigits = whatsapp.replace(/\D/g, '');
-    if (phoneDigits.length < 10) {
-      setSaveError('Informe seu número de telefone (WhatsApp) com DDD antes de salvar.');
+    if (phoneDigits.length < 10 || !whatsappVerified) {
+      setSaveError('Confirme seu número de WhatsApp por código na Etapa 2 antes de salvar.');
+      return;
+    }
+    if (!street.trim() || !streetNumber.trim() || !neighborhood.trim()) {
+      setSaveError('Preencha o endereço completo (Rua, Nº e Bairro) na Etapa 2.');
       return;
     }
     const faceApproved = Boolean(faceResult?.matched && (faceResult.similarityPercent ?? 0) >= 50);
@@ -269,12 +494,22 @@ export default function PerfilPage() {
           fullName,
           email,
           whatsapp,
+          whatsappVerified: true,
+          cep,
+          street,
+          streetNumber,
+          neighborhood,
+          state: addressUf,
+          city: addressCity,
           cpf,
           rg,
           cnhNumber: localCityUf,
           birthDate,
           cnhFileName,
           cnhImageDataUrl,
+          plateNumber: plateNumber.trim().toUpperCase(),
+          renavam: renavam.replace(/\D/g, ''),
+          platePhotoDataUrl,
           selfieImageDataUrl: selfieDataUrl,
           faceVerified: Boolean(faceResult?.matched),
           faceMatchScore: faceResult?.similarityPercent,
@@ -284,11 +519,12 @@ export default function PerfilPage() {
       if (!res.ok) {
         setSaveError(json.error ?? 'Erro ao salvar perfil.');
       } else {
+        window.localStorage.setItem('mp_stage2_completed', 'true');
         window.localStorage.setItem('mp_profile_completed', 'true');
         window.sessionStorage.setItem('mp_just_approved', 'true');
         window.dispatchEvent(new Event('mp-profile-updated'));
         setSaveMessage(
-          'Cadastro do perfil e documentos da CNH arquivados com sucesso no banco de dados!'
+          'Cadastro completo (Etapas 1, 2 e 3) arquivado com sucesso no banco de dados!'
         );
         router.push('/');
       }
@@ -312,25 +548,6 @@ export default function PerfilPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1024px] space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-logo-purple"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Voltar ao feed
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => logout()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sair da conta
-        </button>
-      </div>
-
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3">
@@ -341,9 +558,6 @@ export default function PerfilPage() {
               <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
                 Cadastro do Perfil & Verificação de Identidade
               </h1>
-              <p className="text-xs text-slate-500">
-                Complete seus dados, importe o PDF da CNH Digital e valide seu rosto com reconhecimento facial gratuito.
-              </p>
             </div>
           </div>
 
@@ -356,13 +570,19 @@ export default function PerfilPage() {
         </div>
 
         <form onSubmit={handleSaveProfile} className="mt-6 space-y-6">
-          {/* 1. Dados Básicos do Perfil */}
-          <section className="space-y-4 rounded-2xl border border-logo-purple/25 bg-logo-purple/10 p-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-logo-purple sm:text-[15px]">
-              1. Dados do Usuário
-            </h2>
+          {/* 1. Cadastro Bronze (Etapa 1: apenas Nome e E-mail — permite entrar e navegar) */}
+          <section className="space-y-4 rounded-2xl border-2 border-amber-700/35 bg-amber-100/65 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-900 sm:text-[15px]">
+                1- Bronze
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Navegação liberada
+              </span>
+            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-[15px] font-semibold text-slate-800">
                   Nome completo
@@ -390,33 +610,253 @@ export default function PerfilPage() {
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-base font-medium text-slate-900 sm:text-[15px]"
                 />
               </div>
+            </div>
+          </section>
 
-              <div>
-                <label className="mb-1.5 block text-[15px] font-semibold text-slate-800">
-                  WhatsApp
+          {/* 2. Cadastro Prata — WhatsApp e Endereço (Etapa 2: confirmação por código + CEP/Endereço — libera envio de propostas) */}
+          <section
+            id="etapa-2"
+            className="space-y-4 rounded-2xl border-2 border-slate-400/70 bg-slate-200/70 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 sm:text-[15px]">
+                2- Prata
+              </h2>
+              {whatsappVerified && street.trim() && streetNumber.trim() && neighborhood.trim() ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Cadastro Prata ativo (apto a fazer propostas)
+                </span>
+              ) : (
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  Preencher para fazer proposta
+                </span>
+              )}
+            </div>
+
+            {/* WhatsApp + Confirmação por código */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+              <div className="md:col-span-4">
+                <label className="mb-1 block text-xs font-bold text-slate-800">
+                  WhatsApp (com DDD)
                 </label>
                 <input
                   type="tel"
                   required
                   value={whatsapp}
-                  onChange={(e) => setWhatsapp(formatWhatsapp(e.target.value))}
-                  placeholder="(00) 90000-0000"
-                  className={`w-full rounded-lg border border-logo-green/70 px-3 py-2.5 text-base font-semibold text-slate-900 sm:text-[15px] transition ${
-                    !cnhImageDataUrl ? 'bg-logo-green/20' : 'bg-white'
-                  }`}
+                  onChange={(e) => {
+                    setWhatsapp(formatWhatsapp(e.target.value));
+                    setWhatsappVerified(false);
+                  }}
+                  placeholder="(67) 99999-0000"
+                  className="w-full rounded-lg border border-logo-green/70 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
                 />
               </div>
+
+              <div className="md:col-span-3">
+                <button
+                  type="button"
+                  onClick={handleSendWhatsappCode}
+                  className="w-full rounded-lg bg-logo-purple px-3 py-2.5 text-xs font-extrabold uppercase text-white transition hover:bg-logo-purple-light"
+                >
+                  {sentCode ? 'Reenviar código' : 'Enviar código'}
+                </button>
+              </div>
+
+              <div className="md:col-span-3">
+                <label className="mb-1 block text-xs font-bold text-slate-800">
+                  Código de 6 dígitos
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  disabled={whatsappVerified}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-center text-sm font-extrabold tracking-widest text-slate-900 focus:border-logo-purple focus:outline-none disabled:bg-emerald-50 disabled:text-emerald-800"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleVerifyWhatsappCode}
+                  disabled={whatsappVerified}
+                  className={`w-full rounded-lg px-3 py-2.5 text-xs font-extrabold uppercase transition ${
+                    whatsappVerified
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-logo-green text-logo-purple-950 hover:bg-logo-green-hover'
+                  }`}
+                >
+                  {whatsappVerified ? 'Confirmado ✓' : 'Confirmar'}
+                </button>
+              </div>
+            </div>
+
+            {codeFeedback && (
+              <p
+                className={`rounded-lg px-3 py-2 text-xs font-bold ${
+                  whatsappVerified
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : 'bg-white text-logo-purple'
+                }`}
+              >
+                {codeFeedback}
+              </p>
+            )}
+
+            {/* Endereço em uma única linha: CEP, Rua, Nº, Bairro, UF, Cidade */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-12">
+                <div className="col-span-1 md:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">
+                    CEP {loadingCep ? '(buscando...)' : '(opcional)'}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={cep}
+                    onChange={(e) => handleCepChange(e.target.value)}
+                    placeholder="79000-000"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+                  />
+                </div>
+
+                <div className="col-span-2 md:col-span-3">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">Rua</label>
+                  <input
+                    type="text"
+                    value={street}
+                    onChange={(e) => setStreet(e.target.value)}
+                    placeholder="Nome da rua"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 focus:border-logo-purple focus:outline-none"
+                  />
+                </div>
+
+                <div className="col-span-1 md:col-span-1">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">Nº</label>
+                  <input
+                    type="text"
+                    value={streetNumber}
+                    onChange={(e) => setStreetNumber(e.target.value)}
+                    placeholder="Nº"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-slate-900 focus:border-logo-purple focus:outline-none"
+                  />
+                </div>
+
+                <div className="col-span-2 md:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">Bairro</label>
+                  <select
+                    value={neighborhood}
+                    onChange={(e) => setNeighborhood(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+                  >
+                    <option value="">Selecione o bairro</option>
+                    {neighborhood && !CAMPO_GRANDE_NEIGHBORHOODS.includes(neighborhood) && (
+                      <option value={neighborhood}>{neighborhood}</option>
+                    )}
+                    {CAMPO_GRANDE_NEIGHBORHOODS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-1 md:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">UF</label>
+                  <select
+                    value={addressUf}
+                    onChange={(e) => {
+                      const nextUf = e.target.value;
+                      if (!UNLOCKED_PROFILE_UFS.includes(nextUf)) return;
+                      setAddressUf(nextUf);
+                      const allowedCities = UNLOCKED_PROFILE_CITIES_BY_UF[nextUf] ?? [];
+                      setAddressCity(allowedCities[0] ?? '');
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-900 focus:border-logo-purple focus:outline-none"
+                  >
+                    {BRAZIL_STATES.map((st) => {
+                      const unlocked = UNLOCKED_PROFILE_UFS.includes(st.uf);
+                      return (
+                        <option key={st.uf} value={st.uf} disabled={!unlocked}>
+                          {st.uf} - {st.name}
+                          {!unlocked ? ' (em breve)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="col-span-1 md:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-800">Cidade</label>
+                  <select
+                    value={addressCity}
+                    onChange={(e) => {
+                      const nextCity = e.target.value;
+                      const allowedCities = UNLOCKED_PROFILE_CITIES_BY_UF[addressUf] ?? [];
+                      if (!allowedCities.includes(nextCity)) return;
+                      setAddressCity(nextCity);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-900 focus:border-logo-purple focus:outline-none"
+                  >
+                    {getCitiesByUF(addressUf).map((cityName) => {
+                      const unlocked = (UNLOCKED_PROFILE_CITIES_BY_UF[addressUf] ?? []).includes(
+                        cityName
+                      );
+                      return (
+                        <option key={cityName} value={cityName} disabled={!unlocked}>
+                          {cityName}
+                          {!unlocked ? ' (em breve)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+              {cepFeedback && (
+                <p className="text-[11px] font-semibold text-amber-800">{cepFeedback}</p>
+              )}
+            </div>
+
+            {stage2Error && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
+                {stage2Error}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[11px] font-semibold text-slate-600">
+                Se você for apenas fazer propostas agora, salve a Etapa 2. Para anunciar veículos, preencha também a Etapa 3 abaixo.
+              </p>
+              <button
+                type="button"
+                disabled={savingStage2}
+                onClick={handleSaveStage2}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-logo-purple px-4 py-2.5 text-xs font-extrabold uppercase text-white transition hover:bg-logo-purple-light disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {savingStage2 ? 'Salvando Etapa 2...' : 'Confirmar Etapa 2 (Liberar Propostas)'}
+              </button>
             </div>
           </section>
 
-          {/* 2. Importar PDF da CNH Digital + Extração automática de RG, CPF, CNH e Data de Nascimento */}
-          <section className="space-y-4 rounded-2xl border border-logo-green-hover/60 bg-logo-green/15 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-logo-purple sm:text-[15px]">
-              <FileText className="h-4 w-4" />
-              2. Importar PDF da CNH Digital
-            </h2>
+          {/* 3. Cadastro Ouro — Validação Completa (CNH Digital, Placa/RENAVAM e Reconhecimento Facial) */}
+          <div id="etapa-3" className="space-y-6">
+          <section className="space-y-4 rounded-2xl border-2 border-yellow-500/70 bg-yellow-100/70 p-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-yellow-900 sm:text-[15px]">
+                <FileText className="h-4 w-4" />
+                3 - Ouro
+              </h2>
+              <span className="rounded-full bg-yellow-500 px-2.5 py-0.5 text-[11px] font-extrabold text-yellow-950">
+                Obrigatório para anunciar ou fechar compra
+              </span>
+            </div>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
               <input
                 ref={pdfInputRef}
                 type="file"
@@ -506,21 +946,113 @@ export default function PerfilPage() {
                 />
               </div>
             )}
+
+            {/* Foto da Placa, Número da Placa e Código RENAVAM */}
+            <div className="rounded-xl border border-logo-purple/20 bg-uva-50/40 p-3.5">
+              <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wide text-logo-purple">
+                Dados da Placa e RENAVAM (para anunciantes e conclusão de compra)
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Número da Placa
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    value={plateNumber}
+                    onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
+                    placeholder="Ex: ABC1D23"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-extrabold uppercase tracking-wider text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Código RENAVAM
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={11}
+                    value={renavam}
+                    onChange={(e) => setRenavam(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                    placeholder="11 dígitos"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Foto da Placa
+                  </label>
+                  <input
+                    ref={platePhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePlatePhotoChange}
+                    className="sr-only"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => platePhotoInputRef.current?.click()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-logo-purple/35 bg-white px-3 py-2 text-xs font-extrabold text-logo-purple transition hover:bg-logo-purple hover:text-white"
+                  >
+                    <Camera className="h-4 w-4" />
+                    {platePhotoDataUrl ? 'Trocar foto da placa' : 'Enviar foto da placa'}
+                  </button>
+                </div>
+              </div>
+
+              {platePhotoDataUrl && (
+                <div className="mt-3 flex items-center gap-3">
+                  <img
+                    src={platePhotoDataUrl}
+                    alt="Foto da placa do veículo"
+                    className="h-16 w-28 rounded-lg border border-slate-200 object-cover"
+                  />
+                  <span className="text-xs font-bold text-emerald-700">
+                    Foto da placa anexada com sucesso.
+                  </span>
+                </div>
+              )}
+            </div>
           </section>
 
-          {/* 3. Reconhecimento Facial Gratuito com Armação Oval */}
+          {/* Reconhecimento Facial Gratuito com Armação Oval (liberado somente após preencher Etapas 1, 2 e CNH) */}
+          {(() => {
+            const missingSteps: string[] = [];
+            if (!fullName.trim()) missingSteps.push('Nome completo');
+            if (!email.trim()) missingSteps.push('E-mail');
+            if (whatsapp.replace(/\D/g, '').length < 10) missingSteps.push('WhatsApp com DDD');
+            if (!whatsappVerified) missingSteps.push('Confirmar WhatsApp por código');
+            if (!street.trim()) missingSteps.push('Rua');
+            if (!streetNumber.trim()) missingSteps.push('Nº');
+            if (!neighborhood.trim()) missingSteps.push('Bairro');
+            if (!addressUf.trim() || !addressCity.trim()) missingSteps.push('UF / Cidade');
+            if (!cnhImageDataUrl) missingSteps.push('Importar PDF da CNH Digital');
+            const canStartFacial = missingSteps.length === 0;
+
+            return (
           <section className="space-y-4 rounded-2xl border border-logo-purple/25 bg-logo-purple/10 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-logo-purple sm:text-[15px]">
                 <ScanFace className="h-5 w-5" />
-                3. Reconhecimento Facial (Comparação com a foto da CNH)
+                Reconhecimento Facial (Comparação com a foto da CNH)
               </h2>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-logo-purple">
                 IA Gratuita no Navegador
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {!canStartFacial && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900">
+                Preencha todos os campos obrigatórios antes de liberar o reconhecimento facial:{' '}
+                <span className="text-red-700">{missingSteps.join(', ')}</span>.
+              </div>
+            )}
+
+            <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${!canStartFacial ? 'opacity-60' : ''}`}>
               {/* Câmera com Armação Oval */}
               <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-950 p-4 text-white">
                 <div className="relative aspect-[3/4] w-full max-w-[280px] overflow-hidden rounded-2xl bg-slate-900">
@@ -583,8 +1115,9 @@ export default function PerfilPage() {
                   {!cameraActive ? (
                     <button
                       type="button"
+                      disabled={!canStartFacial}
                       onClick={handleStartCamera}
-                      className="inline-flex items-center gap-2 rounded-xl bg-logo-green px-4 py-2.5 text-sm font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover"
+                      className="inline-flex items-center gap-2 rounded-xl bg-logo-green px-4 py-2.5 text-sm font-extrabold text-logo-purple-950 transition hover:bg-logo-green-hover disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Camera className="h-4 w-4" />
                       {selfieDataUrl ? 'Tirar nova foto' : 'Iniciar Câmera'}
@@ -697,6 +1230,9 @@ export default function PerfilPage() {
               </div>
             </div>
           </section>
+            );
+          })()}
+          </div>
 
           {saveError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">
@@ -710,31 +1246,82 @@ export default function PerfilPage() {
           )}
 
           <div className="flex flex-col items-end gap-1.5">
-            {whatsapp.replace(/\D/g, '').length < 10 && (
+            {(whatsapp.replace(/\D/g, '').length < 10 || !whatsappVerified) && (
               <p className="text-xs font-semibold text-amber-700">
-                Preencha seu número de telefone (WhatsApp com DDD) para liberar o salvamento.
+                Confirme seu WhatsApp por código de 6 dígitos na Etapa 2 para liberar o salvamento completo.
               </p>
             )}
             {!(faceResult?.matched && (faceResult.similarityPercent ?? 0) >= 50) && (
               <p className="text-xs font-semibold text-red-700">
-                Reconhecimento facial obrigatório (mínimo 50% de compatibilidade com a CNH) para salvar.
+                Reconhecimento facial obrigatório (mínimo 50% de compatibilidade com a CNH) para concluir a Etapa 3.
               </p>
             )}
             <button
               type="submit"
               disabled={
                 saving ||
+                !fullName.trim() ||
+                !email.trim() ||
                 whatsapp.replace(/\D/g, '').length < 10 ||
+                !whatsappVerified ||
+                !street.trim() ||
+                !streetNumber.trim() ||
+                !neighborhood.trim() ||
+                !cnhImageDataUrl ||
                 !(faceResult?.matched && (faceResult.similarityPercent ?? 0) >= 50)
               }
               className="inline-flex items-center gap-2 rounded-xl bg-logo-green px-6 py-3.5 text-[15px] font-extrabold text-logo-purple-950 shadow-xs transition hover:bg-logo-green-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {saving ? 'Salvando no banco de dados...' : 'Salvar Perfil e Documentos'}
+              {saving ? 'Salvando no banco de dados...' : 'Salvar Cadastro Completo (Etapas 1, 2 e 3)'}
             </button>
           </div>
         </form>
       </div>
+
+      {/* Caixa pequena de confirmação após concluir a Etapa 2 */}
+      {showStage2ReadyModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowStage2ReadyModal(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border-2 border-logo-green bg-white p-6 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-logo-green/25 text-logo-purple">
+              <CheckCircle2 className="h-7 w-7 text-emerald-600" />
+            </div>
+            <h3 className="text-lg font-extrabold text-slate-900">
+              Você está apto a fazer propostas!
+            </h3>
+            <p className="mt-1.5 text-xs font-medium text-slate-600">
+              Seu WhatsApp e endereço foram confirmados com sucesso. Agora você já pode enviar propostas em qualquer anúncio.
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowStage2ReadyModal(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Continuar no perfil
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStage2ReadyModal(false);
+                  router.push('/');
+                }}
+                className="rounded-xl bg-logo-green px-4 py-2 text-xs font-extrabold text-logo-purple-950 hover:bg-logo-green-hover"
+              >
+                Ir para anúncios
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

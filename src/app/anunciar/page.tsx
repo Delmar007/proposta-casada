@@ -26,6 +26,7 @@ import { TradeInPhotoUploader, UploadedPhotoItem } from '@/components/TradeInPho
 import { BRAZIL_STATES, getCitiesByUF } from '@/lib/geo/brazil-locations';
 import { CATEGORY_SUBCATEGORIES } from '@/lib/domain/categories';
 import { saveVehicleToClientStore } from '@/lib/vehicles/vehicle-client-store';
+import { detectPIIAndContactLeaks } from '@/lib/privacy/pii-detector';
 
 const VEHICLE_CATEGORIES = [
   'Carros',
@@ -69,8 +70,8 @@ const PROPERTY_SUBTYPES: Record<string, string[]> = {
 
 const VEHICLE_DEAL_TYPE_OPTIONS: Array<{ value: DealTypeOption; label: string }> = [
   { value: 'no_dinheiro', label: 'No dinheiro' },
-  { value: 'menor_valor', label: 'Aceita carro de menor valor' },
-  { value: 'maior_valor', label: 'Aceita carro de maior valor' },
+  { value: 'menor_valor', label: 'Aceito carro de menor valor + R$' },
+  { value: 'maior_valor', label: 'Aceito carro de maior valor e intero com R$' },
   { value: 'troca_na_orelha', label: 'Aceita troca na orelha' },
   { value: 'imovel_na_troca', label: 'Aceita imóvel na troca' },
 ];
@@ -204,6 +205,7 @@ export default function AnunciarPage() {
   const [askingPrice, setAskingPrice] = useState('');
   const [minConfidentialPrice, setMinConfidentialPrice] = useState('');
   const [description, setDescription] = useState('');
+  const [sellerNotes, setSellerNotes] = useState('');
   const [selectedAccessories, setSelectedAccessories] = useState<string[]>([]);
   const [selectedHighlights, setSelectedHighlights] = useState<string[]>([]);
 
@@ -563,6 +565,17 @@ export default function AnunciarPage() {
       setError('Selecione pelo menos um tipo de negócio.');
       return;
     }
+    const piiNotes = detectPIIAndContactLeaks(sellerNotes);
+    if (piiNotes.isSuspicious) {
+      setError(
+        `O texto em "Fale sobre o veículo" contém dados proibidos (${piiNotes.flags
+          .map((f) => f.description)
+          .slice(0, 2)
+          .join('; ')}). Remova telefone, WhatsApp, endereço ou links para publicar.`
+      );
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -612,6 +625,8 @@ export default function AnunciarPage() {
             version,
             engine,
             traction,
+            sellerNotes: sellerNotes.trim().slice(0, 600) || undefined,
+            textReviewed: false,
             manufactureYear: Number(manufactureYear),
             modelYear: Number(manufactureYear) || new Date().getFullYear(),
             mileage: Number(mileage.replace(/\D/g, '')) || 0,
@@ -1530,6 +1545,35 @@ export default function AnunciarPage() {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Fale sobre o veículo (escrita livre — até 600 caracteres, revisada pela moderação) */}
+              <div className="space-y-1.5 rounded-2xl border border-logo-purple/25 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-[15px] font-extrabold text-slate-900">
+                    Fale sobre o veículo
+                  </label>
+                  <span className="text-xs font-bold text-slate-500">
+                    {sellerNotes.length}/600 caracteres
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  maxLength={600}
+                  value={sellerNotes}
+                  onChange={(e) => setSellerNotes(e.target.value)}
+                  placeholder="Conte detalhes importantes sobre o estado do veículo, revisões, pneus, histórico... (Proibido informar telefone, WhatsApp, endereço ou redes sociais)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-logo-purple focus:bg-white focus:outline-none sm:text-[15px]"
+                />
+                {sellerNotes.trim() && detectPIIAndContactLeaks(sellerNotes).isSuspicious && (
+                  <p className="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700">
+                    Bloqueado pelo revisor: remova telefone, celular, WhatsApp, endereço, CEP ou e-mail do texto para poder anunciar.
+                  </p>
+                )}
+                <p className="text-[11px] font-medium text-slate-500">
+                  Este texto passa pela revisão da nossa moderação antes de ser liberado. Não inclua
+                  telefone, WhatsApp ou links de contato.
+                </p>
+              </div>
+
               {/* Selos / Bandeirinhas de Destaque do Veículo */}
               <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMarketplaceStore } from '@/lib/domain/store';
 import type { BannerItem } from '@/lib/banners/banner-store';
+import {
+  loadPersistedBannersFromServer,
+  savePersistedBannersToServer,
+} from '@/lib/persistence/banner-db';
 
 export async function GET() {
   try {
-    const store = getMarketplaceStore();
-    return NextResponse.json({ banners: store.getBanners() });
+    const banners = await loadPersistedBannersFromServer();
+    return NextResponse.json({ banners });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro ao carregar banners.';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -25,9 +29,21 @@ export async function PUT(req: NextRequest) {
             typeof (b as BannerItem).imageUrl === 'string'
         )
     );
-    const store = getMarketplaceStore();
-    const saved = store.saveBanners(valid);
-    return NextResponse.json({ banners: saved });
+
+    const result = await savePersistedBannersToServer(valid);
+    try {
+      const store = getMarketplaceStore();
+      store.saveBanners(valid);
+    } catch {
+      // não impede se marketplace-state.json estiver ocupado
+    }
+
+    return NextResponse.json({
+      ok: true,
+      banners: result.banners,
+      persistedToDisk: result.persistedToDisk,
+      persistedToSupabase: result.persistedToSupabase,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro ao salvar banners.';
     return NextResponse.json({ error: message }, { status: 500 });

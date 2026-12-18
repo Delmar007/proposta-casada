@@ -7,6 +7,16 @@ export interface UserProfileRecord {
   fullName: string;
   email: string;
   whatsapp: string;
+  whatsappVerified?: boolean;
+  cep?: string;
+  street?: string;
+  streetNumber?: string;
+  neighborhood?: string;
+  state?: string;
+  city?: string;
+  plateNumber?: string;
+  renavam?: string;
+  platePhotoDataUrl?: string;
   cpf: string;
   rg: string;
   cnhNumber: string;

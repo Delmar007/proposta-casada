@@ -157,14 +157,14 @@ export function BrandLogo({ brand, size = 30, className = '' }: BrandLogoProps) 
       <div
         style={{ width: size, height: size }}
         title={brand}
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-0.5 shadow-2xs ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-0 shadow-2xs ${className}`}
       >
         <img
           key={logoSrc}
           src={logoSrc}
           alt={brand}
           onError={() => setImgError(true)}
-          className="h-full w-full object-contain"
+          className="h-full w-full object-cover"
         />
       </div>
     );

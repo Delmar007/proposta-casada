@@ -41,20 +41,38 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const negotiationId = String(body?.negotiationId ?? '').trim();
+    const action = body?.action as 'update_trade_in_images' | 'forward_trade_in' | undefined;
+
+    if (!negotiationId) {
+      return NextResponse.json({ error: 'Informe a negociação.' }, { status: 400 });
+    }
+
+    const store = getMarketplaceStore();
+
+    if (action === 'update_trade_in_images' || action === 'forward_trade_in') {
+      const maskedPhotos = Array.isArray(body?.maskedPhotos)
+        ? body.maskedPhotos.map((u: unknown) => String(u ?? ''))
+        : undefined;
+      const negotiation = store.updateAndForwardTradeIn(negotiationId, {
+        maskedPhotos,
+        forwardToSeller: action === 'forward_trade_in',
+      });
+      return NextResponse.json({ negotiation });
+    }
+
     const adminStage = body?.adminStage as NegotiationAdminStage;
     const validStages: NegotiationAdminStage[] = [
       'enviada_ao_cliente',
       'quer_ver_o_carro',
       'negocio_fechado',
     ];
-    if (!negotiationId || !validStages.includes(adminStage)) {
+    if (!validStages.includes(adminStage)) {
       return NextResponse.json(
         { error: 'Informe a negociação e um estágio válido.' },
         { status: 400 }
       );
     }
 
-    const store = getMarketplaceStore();
     const negotiation = store.updateNegotiationAdminStage(negotiationId, adminStage);
     return NextResponse.json({ negotiation });
   } catch (err) {

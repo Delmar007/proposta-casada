@@ -199,11 +199,15 @@ export function saveStoredBanners(banners: BannerItem[]): void {
  * Carrega banners persistidos (API do servidor + IndexedDB ilimitado + migração de localStorage).
  * Garante que os banners nunca desapareçam ao reabrir o site e suporta quantidade ilimitada.
  */
+const CLEARED_FLAG_KEY = 'mp_banners_cleared';
+
 export async function fetchPersistedBanners(): Promise<BannerItem[]> {
   let serverBanners: BannerItem[] = [];
+  let serverResponded = false;
   try {
     const res = await fetch('/api/banners', { cache: 'no-store' });
     if (res.ok) {
+      serverResponded = true;
       const data = await res.json();
       if (Array.isArray(data.banners)) {
         serverBanners = data.banners;
@@ -217,8 +221,18 @@ export async function fetchPersistedBanners(): Promise<BannerItem[]> {
   const legacyBanners = loadStoredBanners();
 
   if (serverBanners.length > 0) {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(CLEARED_FLAG_KEY);
+    }
     await saveBannersToIdb(serverBanners);
     return serverBanners;
+  }
+
+  const explicitlyCleared =
+    typeof window !== 'undefined' && window.localStorage.getItem(CLEARED_FLAG_KEY) === 'true';
+  if (serverResponded && explicitlyCleared) {
+    await saveBannersToIdb([]);
+    return [];
   }
 
   const localFallback = idbBanners.length > 0 ? idbBanners : legacyBanners;
@@ -243,21 +257,43 @@ export async function fetchPersistedBanners(): Promise<BannerItem[]> {
 /**
  * Salva banners de forma ilimitada no IndexedDB e sincroniza no servidor (/api/banners).
  */
-export async function savePersistedBanners(banners: BannerItem[]): Promise<void> {
+export async function savePersistedBanners(
+  banners: BannerItem[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window !== 'undefined') {
+    if (banners.length === 0) {
+      window.localStorage.setItem(CLEARED_FLAG_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(CLEARED_FLAG_KEY);
+    }
+  }
+
   await saveBannersToIdb(banners);
   saveStoredBanners(banners);
+
+  let serverOk = false;
+  let serverError: string | undefined;
   try {
-    await fetch('/api/banners', {
+    const res = await fetch('/api/banners', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ banners }),
     });
+    if (res.ok) {
+      serverOk = true;
+    } else {
+      const errJson = (await res.json().catch(() => null)) as { error?: string } | null;
+      serverError = errJson?.error || `Erro HTTP ${res.status} ao salvar no servidor.`;
+    }
   } catch {
-    // IndexedDB já garantiu a persistência local sem limite de 5MB
+    serverError = 'Não foi possível conectar ao servidor para gravar os banners.';
   }
+
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(BANNERS_UPDATED_EVENT));
   }
+
+  return serverOk ? { ok: true } : { ok: false, error: serverError };
 }
 
 /**
@@ -275,7 +311,7 @@ export function readBannerFileAsDataUrl(file: File): Promise<string> {
 
 /**
  * Renderiza a imagem posicionada (panX/panY em [-1, 1] e zoom >= 1)
- * exatamente dentro da grade final de 1024 x 250 px.
+ * exatamente dentro da grade final de 764 x 180 px.
  */
 export function renderPositionedBannerToDataUrl(
   imageUrl: string,
@@ -285,10 +321,15 @@ export function renderPositionedBannerToDataUrl(
   targetWidth = 764,
   targetHeight = 180
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onerror = () => reject(new Error('Não foi possível processar a imagem do banner.'));
+    if (!imageUrl.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onerror = () => {
+      // Se URL externa bloquear CORS no canvas, preserva a URL original para não impedir o salvamento
+      resolve(imageUrl);
+    };
     img.onload = () => {
       const canvas = document.createElement('canvas');
       canvas.width = targetWidth;
@@ -317,7 +358,7 @@ export function renderPositionedBannerToDataUrl(
       ctx.drawImage(img, x, y, drawW, drawH);
 
       try {
-        resolve(canvas.toDataURL('image/jpeg', 0.88));
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
       } catch {
         resolve(imageUrl);
       }

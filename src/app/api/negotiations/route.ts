@@ -21,13 +21,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.modality === 'cash_only') {
+      const cashAmount = Number(body.cashAmount);
       const result = store.createCashProposal({
         vehicleId: body.vehicleId,
         buyerId: userId,
-        cashAmount: Number(body.cashAmount),
+        cashAmount,
         messageText: body.messageText,
       });
-      return NextResponse.json(result, { status: 201 });
+      const targetVeh = store.getAdminVehicles().find((v) => v.id === body.vehicleId);
+      const proposalAcceptedByMinPrice = Boolean(
+        targetVeh &&
+          typeof targetVeh.minConfidentialPrice === 'number' &&
+          targetVeh.minConfidentialPrice > 0 &&
+          cashAmount >= targetVeh.minConfidentialPrice
+      );
+      return NextResponse.json({ ...result, proposalAcceptedByMinPrice }, { status: 201 });
     }
 
     if (body.modality === 'trade_in_plus_cash') {

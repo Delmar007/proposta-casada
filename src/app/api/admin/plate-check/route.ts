@@ -59,14 +59,18 @@ export async function POST(req: NextRequest) {
     }
 
     const directToken = process.env.PLATE_RECOGNIZER_TOKEN?.trim();
-    const supabaseUrl = process.env.PLATE_RECOGNIZER_SUPABASE_URL?.trim();
-    const supabaseAnonKey = process.env.PLATE_RECOGNIZER_SUPABASE_ANON_KEY?.trim();
+    const supabaseUrl = (
+      process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.PLATE_RECOGNIZER_SUPABASE_URL
+    )?.trim();
+    const supabaseAnonKey = (
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.PLATE_RECOGNIZER_SUPABASE_ANON_KEY
+    )?.trim();
 
     if (!directToken && (!supabaseUrl || !supabaseAnonKey)) {
       return NextResponse.json(
         {
           error:
-            'API de detecção de placas não configurada. Defina PLATE_RECOGNIZER_TOKEN ou PLATE_RECOGNIZER_SUPABASE_URL / PLATE_RECOGNIZER_SUPABASE_ANON_KEY.',
+            'API de detecção de placas não configurada. Defina PLATE_RECOGNIZER_TOKEN no .env.local (ou nos Secrets da Edge Function plate-check no Supabase).',
         },
         { status: 500 }
       );
@@ -76,6 +80,7 @@ export async function POST(req: NextRequest) {
     const ext = mimeType.includes('png') ? 'png' : 'jpg';
     const formData = new FormData();
     formData.append('upload', blob, `vehicle-photo.${ext}`);
+    formData.append('regions', 'br');
 
     let apiResponse: Response;
     if (directToken) {
@@ -87,7 +92,8 @@ export async function POST(req: NextRequest) {
         body: formData,
       });
     } else {
-      const endpoint = `${supabaseUrl!.replace(/\/$/, '')}/functions/v1/super-service`;
+      const fnName = process.env.PLATE_RECOGNIZER_SUPABASE_URL ? 'super-service' : 'plate-check';
+      const endpoint = `${supabaseUrl!.replace(/\/$/, '')}/functions/v1/${fnName}`;
       apiResponse = await fetch(endpoint, {
         method: 'POST',
         headers: {

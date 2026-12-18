@@ -13,6 +13,9 @@ export interface UserProfile {
   isBlocked: boolean;
   blockedReason?: string;
   blockedAt?: string;
+  whatsappNotificationsConsent?: boolean;
+  quietHoursStart?: number; // 0-23 (ex: 22)
+  quietHoursEnd?: number;   // 0-23 (ex: 8)
 }
 
 export type DealTypeOption =
@@ -62,6 +65,8 @@ export interface PublicVehicle {
   /** Confidencial: nunca expor ao comprador */
   askingPrice?: number;
   description: string;
+  sellerNotes?: string;
+  textReviewed?: boolean;
   imageUrl: string;
   images?: string[];
   // Campos específicos para imóveis
@@ -281,6 +286,121 @@ export type NegotiationAdminStage =
   | 'quer_ver_o_carro'
   | 'negocio_fechado';
 
+export type ProposalColorTier = 'red' | 'yellow' | 'green';
+
+export type NegotiationWorkflowStage =
+  | 'ANUNCIO_PUBLICADO'
+  | 'PROPOSTA_RECEBIDA'
+  | 'EM_AVALIACAO'
+  | 'CONTRAPROPOSTA'
+  | 'INTERESSE_CONFIRMADO'
+  | 'VISITA_OU_INSPECAO'
+  | 'NEGOCIO_EM_APROVACAO'
+  | 'NEGOCIO_ACEITO'
+  | 'CONCLUIDO'
+  | 'RECUSADO'
+  | 'CANCELADO'
+  | 'EXPIRADO'
+  | 'SUSPENSO_PARA_ANALISE';
+
+export const WORKFLOW_STAGE_LABELS: Record<NegotiationWorkflowStage, string> = {
+  ANUNCIO_PUBLICADO: '1. Anúncio Publicado',
+  PROPOSTA_RECEBIDA: '2. Proposta Recebida',
+  EM_AVALIACAO: '3. Em Avaliação',
+  CONTRAPROPOSTA: '4. Contraproposta',
+  INTERESSE_CONFIRMADO: '5. Interesse Confirmado',
+  VISITA_OU_INSPECAO: '6. Visita ou Inspeção',
+  NEGOCIO_EM_APROVACAO: '7. Negócio em Aprovação',
+  NEGOCIO_ACEITO: '8. Negócio Aceito',
+  CONCLUIDO: '9. Concluído',
+  RECUSADO: 'Recusado',
+  CANCELADO: 'Cancelado',
+  EXPIRADO: 'Expirado',
+  SUSPENSO_PARA_ANALISE: 'Suspenso para Análise',
+};
+
+export const BUYER_PRESET_PHRASES = [
+  'Gostei do veículo e quero saber mais.',
+  'Tenho interesse. Podemos negociar o valor?',
+  'Minha proposta é esta. Aguardo seu retorno.',
+  'Posso melhorar minha oferta.',
+  'Aceito conversar sobre uma contraproposta.',
+  'Gostaria de agendar uma visita.',
+  'Gostei do carro, mas identifiquei algumas avarias.',
+  'Gostaria de apresentar um veículo como parte do pagamento.',
+  'Tenho disponibilidade para fechar negócio.',
+  'Preciso de mais informações sobre o veículo.',
+] as const;
+
+export const SELLER_PRESET_PHRASES = [
+  'Obrigado pela proposta. Vou avaliar.',
+  'Sua proposta está abaixo do que pretendo receber.',
+  'Gostei da sua proposta. Podemos avançar.',
+  'Faça uma oferta melhor para chegarmos a um acordo.',
+  'Posso considerar uma negociação com permuta.',
+  'Gostaria de saber mais sobre o veículo oferecido na troca.',
+  'O valor está próximo do que desejo.',
+  'Podemos agendar uma visita.',
+  'Precisamos ajustar o valor da permuta.',
+  'Sua proposta foi aceita. Vamos iniciar o fechamento.',
+] as const;
+
+export interface ProposalHistoryEntry {
+  id: string;
+  negotiationId: string;
+  actorId: string;
+  actorRole: 'buyer' | 'seller' | 'admin';
+  entryType: 'initial_offer' | 'counteroffer' | 'revised_offer';
+  cashAmount: number;
+  tradeInValue: number;
+  totalAmount: number;
+  colorTier: ProposalColorTier;
+  askingPriceSnapshot?: number;
+  note?: string;
+  createdAt: string;
+}
+
+export interface NegotiationStageEvent {
+  id: string;
+  negotiationId: string;
+  fromStage?: NegotiationWorkflowStage;
+  toStage: NegotiationWorkflowStage;
+  actorId: string;
+  actorRole: 'buyer' | 'seller' | 'admin' | 'system';
+  reason?: string;
+  createdAt: string;
+}
+
+export interface WhatsAppNotificationLog {
+  id: string;
+  negotiationId: string;
+  recipientUserId: string;
+  recipientPhone: string;
+  colorTier: ProposalColorTier;
+  dedupKey: string;
+  messageBody: string;
+  templateName?: string;
+  providerMessageId?: string;
+  status: 'pending' | 'sent' | 'failed' | 'skipped_quiet_hours' | 'skipped_no_consent';
+  errorMessage?: string;
+  retryCount: number;
+  consentVerified: boolean;
+  createdAt: string;
+  sentAt?: string;
+}
+
+export interface ContactLeakAttempt {
+  id: string;
+  negotiationId: string;
+  senderId: string;
+  senderRole: 'buyer' | 'seller';
+  rawContent: string;
+  detectedFlags: string[];
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
 export interface Negotiation {
   id: string;
   code: string;
@@ -291,6 +411,10 @@ export interface Negotiation {
   sellerAlias: string;
   modality: NegotiationModality;
   status: NegotiationStatus;
+  workflowStage?: NegotiationWorkflowStage;
+  latestProposalAmount?: number;
+  latestColorTier?: ProposalColorTier;
+  awaitingParty?: 'seller' | 'buyer' | 'admin' | 'none';
   adminStage?: NegotiationAdminStage;
   agreedTotalValue?: number;
   agreedTradeInValue?: number;
@@ -303,6 +427,7 @@ export interface Negotiation {
   contactDisclosureAuthorizedSeller: boolean;
   createdAt: string;
   updatedAt: string;
+  closedAt?: string;
 }
 
 export interface AdminDashboardMetrics {

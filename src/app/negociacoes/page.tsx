@@ -21,10 +21,70 @@ interface NegotiationSummary {
   updatedAt: string;
 }
 
+const OPENED_NEG_STORAGE_KEY = 'mp_opened_negotiations';
+
+function getNegotiationStageInfo(n: NegotiationSummary) {
+  if (n.status === 'ACORDO_CONFIRMADO' || n.status === 'completed') {
+    return {
+      label: '3º Etapa - Fechamento de Negócio',
+      badgeClass: 'bg-logo-purple text-white',
+      cardClass: 'border-2 border-logo-purple bg-uva-50/65 hover:border-logo-purple-light',
+    };
+  }
+  if (n.status === 'counteroffer') {
+    return {
+      label: '4º Etapa - Nova Proposta Solicitada',
+      badgeClass: 'bg-amber-100 text-amber-900 border border-amber-300',
+      cardClass: 'border-2 border-amber-400 bg-amber-50/55 hover:border-amber-500',
+    };
+  }
+  if (n.status === 'open') {
+    return {
+      label:
+        n.modality === 'trade_in_plus_cash'
+          ? '2º Etapa - Proposta Permuta + Dinheiro'
+          : '2º Etapa - Proposta em Dinheiro',
+      badgeClass: 'bg-logo-green/35 text-logo-purple-950 border border-logo-green',
+      cardClass: '',
+    };
+  }
+  return {
+    label: '1º Etapa - Anúncio de Veículo',
+    badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
+    cardClass: '',
+  };
+}
+
 export default function NegotiationsCommunicationPage() {
   const { userId, notifications, favorites, isAuthenticated } = useActiveUser();
   const [items, setItems] = useState<NegotiationSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [openedIds, setOpenedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(OPENED_NEG_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        setOpenedIds(parsed.map(String));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const markAsOpened = (id: string) => {
+    setOpenedIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        window.localStorage.setItem(OPENED_NEG_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -122,11 +182,25 @@ export default function NegotiationsCommunicationPage() {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {items.map((n) => (
+            {items.map((n) => {
+              const stage = getNegotiationStageInfo(n);
+              const isOpened = openedIds.includes(n.id);
+              const isActiveStage =
+                n.status === 'ACORDO_CONFIRMADO' ||
+                n.status === 'completed' ||
+                n.status === 'counteroffer';
+              const cardColorClass = isActiveStage
+                ? stage.cardClass
+                : isOpened
+                  ? 'border-2 border-logo-green bg-logo-green-50/55 hover:border-logo-green-hover'
+                  : 'border border-slate-200 bg-white hover:border-uva-300';
+
+              return (
               <Link
                 key={n.id}
                 href={`/negociacoes/${n.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-uva-300 hover:shadow-xs"
+                onClick={() => markAsOpened(n.id)}
+                className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 transition hover:shadow-xs ${cardColorClass}`}
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -146,12 +220,24 @@ export default function NegotiationsCommunicationPage() {
                         ? 'Permuta + Dinheiro'
                         : 'Somente Dinheiro'}
                     </span>
+                    {isOpened && !isActiveStage && (
+                      <span className="rounded-full bg-logo-green px-2 py-0.5 text-[10px] font-extrabold text-logo-purple-950">
+                        Em negociação
+                      </span>
+                    )}
                   </div>
-                  <p className="text-xs text-slate-500">
-                    Chat protegido entre:{' '}
-                    <strong className="text-slate-700">{n.buyerAlias}</strong> ↔{' '}
-                    <strong className="text-slate-700">{n.sellerAlias}</strong>
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span>
+                      Chat protegido entre:{' '}
+                      <strong className="text-slate-700">{n.buyerAlias}</strong> ↔{' '}
+                      <strong className="text-slate-700">{n.sellerAlias}</strong>
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${stage.badgeClass}`}
+                    >
+                      {stage.label}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -159,10 +245,20 @@ export default function NegotiationsCommunicationPage() {
                     className={`rounded-full px-3 py-1 text-xs font-semibold ${
                       n.status === 'ACORDO_CONFIRMADO'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-uva-50 text-uva-800'
+                        : n.status === 'counteroffer'
+                          ? 'bg-amber-100 text-amber-900'
+                          : isOpened
+                            ? 'bg-logo-green/35 text-logo-purple-950'
+                            : 'bg-uva-50 text-uva-800'
                     }`}
                   >
-                    {n.status}
+                    {n.status === 'ACORDO_CONFIRMADO'
+                      ? 'Fechado'
+                      : n.status === 'counteroffer'
+                        ? 'Nova proposta'
+                        : isOpened
+                          ? 'Aberta'
+                          : n.status}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-xl bg-uva-700 px-3 py-1.5 text-xs font-bold text-white">
                     Abrir Chat
@@ -170,7 +266,8 @@ export default function NegotiationsCommunicationPage() {
                   </span>
                 </div>
               </Link>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

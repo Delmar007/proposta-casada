@@ -25,10 +25,20 @@ import {
   Wrench,
   BadgeCheck,
   ClipboardCheck,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { PublicVehicle } from '@/lib/domain/types';
 import { BrandLogo } from './BrandLogo';
+import { DealTypeIcon, DEAL_TYPE_COLOR_CLASSES } from './DealTypeBadge';
 import { useActiveUser } from './ActiveUserProvider';
+import {
+  BRAZIL_STATES,
+  CAMPO_GRANDE_NEIGHBORHOODS,
+  UNLOCKED_PROFILE_CITIES_BY_UF,
+  UNLOCKED_PROFILE_UFS,
+  getCitiesByUF,
+} from '@/lib/geo/brazil-locations';
 
 interface VehicleFeedBoxProps {
   vehicle: PublicVehicle;
@@ -74,22 +84,57 @@ function extractVehicleSpecs(vehicle: PublicVehicle) {
 }
 
 const DEAL_TYPE_LABELS: Record<string, string> = {
-  no_dinheiro: 'No dinheiro',
-  menor_valor: 'Aceita menor valor',
-  maior_valor: 'Aceita maior valor',
-  troca_na_orelha: 'Troca na orelha',
-  imovel_na_troca: 'Aceita imóvel na troca',
-  imovel_menor_valor: 'Imóvel menor valor',
-  imovel_maior_valor: 'Imóvel maior valor',
-  imovel_mesmo_preco: 'Imóvel mesmo preço',
-  carro_mais_dinheiro: 'Carro + dinheiro',
+  no_dinheiro: 'no dinheiro',
+  menor_valor: 'carro de menor valor + R$',
+  maior_valor: 'carro de maior valor e intero com R$',
+  troca_na_orelha: 'troca na orelha',
+  imovel_na_troca: 'imóvel na troca',
+  imovel_menor_valor: 'imóvel de menor valor',
+  imovel_maior_valor: 'imóvel de maior valor',
+  imovel_mesmo_preco: 'imóvel do mesmo preço',
+  carro_mais_dinheiro: 'carro + dinheiro',
 };
 
 function formatDealTypesLabel(dealTypes?: PublicVehicle['dealTypes']): string {
   if (!dealTypes || dealTypes.length === 0) {
-    return 'Dinheiro ou Permuta';
+    return '';
   }
   return dealTypes.map((d) => DEAL_TYPE_LABELS[d] ?? d).join(' • ');
+}
+
+function renderAceitoSummary(vehicle: PublicVehicle) {
+  const dealTypes = vehicle.dealTypes ?? [];
+  const prefText = vehicle.desiredTradeIn?.trim() || '';
+
+  if (dealTypes.length > 0 || prefText) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <strong className="text-slate-800">Aceito:</strong>
+        {dealTypes.map((d, idx) => (
+          <span
+            key={d}
+            className={`inline-flex items-center gap-1 font-semibold ${
+              DEAL_TYPE_COLOR_CLASSES[d] ?? 'text-slate-700'
+            }`}
+          >
+            <DealTypeIcon type={d} />
+            <span>{DEAL_TYPE_LABELS[d] ?? d}</span>
+            {idx < dealTypes.length - 1 && <span className="text-slate-400">•</span>}
+          </span>
+        ))}
+        {prefText && (
+          <span>
+            <strong className="text-logo-purple">• Dou preferência para:</strong> {prefText}
+          </span>
+        )}
+      </span>
+    );
+  }
+  return (
+    <>
+      <strong className="text-slate-800">Aceito:</strong> Dinheiro ou Permuta
+    </>
+  );
 }
 
 function HighlightFlags({ highlights }: { highlights?: string[] }) {
@@ -179,6 +224,17 @@ function HighlightFlags({ highlights }: { highlights?: string[] }) {
   );
 }
 
+function formatPostDateTime(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy}   hs ${hh}:${min}`;
+}
+
 export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeedBoxProps) {
   const router = useRouter();
   const { userId, isAuthenticated, openAuthModal, isFavorite, toggleFavorite } = useActiveUser();
@@ -209,6 +265,26 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
   const [proposalAmount, setProposalAmount] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string>('');
+
+  // Etapa 2 (WhatsApp por código + Endereço/CEP) e Etapa 3 (aviso ao atingir valor mínimo aceitável)
+  const [showStage2Modal, setShowStage2Modal] = useState(false);
+  const [showStage2SuccessModal, setShowStage2SuccessModal] = useState(false);
+  const [showStage3RequiredModal, setShowStage3RequiredModal] = useState(false);
+  const [pendingProposalValue, setPendingProposalValue] = useState<number | null>(null);
+  const [stage2Whatsapp, setStage2Whatsapp] = useState('');
+  const [stage2SentCode, setStage2SentCode] = useState('');
+  const [stage2CodeInput, setStage2CodeInput] = useState('');
+  const [stage2WhatsappVerified, setStage2WhatsappVerified] = useState(false);
+  const [stage2CodeMsg, setStage2CodeMsg] = useState('');
+  const [stage2Cep, setStage2Cep] = useState('');
+  const [stage2Street, setStage2Street] = useState('');
+  const [stage2Number, setStage2Number] = useState('');
+  const [stage2Neighborhood, setStage2Neighborhood] = useState('');
+  const [stage2Uf, setStage2Uf] = useState('MS');
+  const [stage2City, setStage2City] = useState('Campo Grande');
+  const [stage2LoadingCep, setStage2LoadingCep] = useState(false);
+  const [stage2Error, setStage2Error] = useState('');
+  const [stage2Saving, setStage2Saving] = useState(false);
 
   const specs = extractVehicleSpecs(vehicle);
 
@@ -278,19 +354,118 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
     }
   };
 
-  const handleSaveProposal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isAuthenticated) {
-      setFeedback('Faça login com Google ou Facebook para salvar sua proposta.');
-      openAuthModal();
-      return;
-    }
-    const numericAmount = parseProposalReais(proposalAmount);
-    if (!numericAmount || numericAmount < 1000) {
-      setFeedback('Informe um valor válido (mínimo R$ 1.000).');
-      return;
-    }
+  const formatStage2Whatsapp = (raw: string): string => {
+    const digits = raw.replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  };
 
+  const formatStage2Cep = (raw: string): string => {
+    const digits = raw.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 5) return digits;
+    return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  };
+
+  const handleStage2CepChange = async (raw: string) => {
+    const formatted = formatStage2Cep(raw);
+    setStage2Cep(formatted);
+    setStage2Error('');
+    const digits = formatted.replace(/\D/g, '');
+    if (digits.length !== 8) return;
+    setStage2LoadingCep(true);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+      const data = await res.json();
+      if (data?.erro) {
+        setStage2Error('CEP não encontrado. Preencha Rua, Nº e Bairro manualmente.');
+        return;
+      }
+      if (data.logradouro) setStage2Street(String(data.logradouro));
+      if (data.bairro) setStage2Neighborhood(String(data.bairro));
+      if (data.uf && UNLOCKED_PROFILE_UFS.includes(data.uf)) setStage2Uf(data.uf);
+      if (
+        data.localidade &&
+        (UNLOCKED_PROFILE_CITIES_BY_UF[data.uf || 'MS'] ?? []).includes(data.localidade)
+      ) {
+        setStage2City(data.localidade);
+      }
+    } catch {
+      setStage2Error('Não foi possível consultar o CEP. Preencha manualmente.');
+    } finally {
+      setStage2LoadingCep(false);
+    }
+  };
+
+  const handleStage2SendCode = async () => {
+    const digits = stage2Whatsapp.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setStage2CodeMsg('Informe um WhatsApp válido com DDD.');
+      return;
+    }
+    setStage2CodeMsg('Enviando código pelo WhatsApp...');
+    setStage2Error('');
+    try {
+      const res = await fetch('/api/whatsapp-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({ whatsapp: stage2Whatsapp }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStage2CodeMsg(
+          data.error ?? 'Não foi possível enviar o código via WhatsApp no momento.'
+        );
+        return;
+      }
+      setStage2SentCode('sent');
+      setStage2CodeInput('');
+      setStage2WhatsappVerified(false);
+      setStage2CodeMsg(
+        'Código de 6 dígitos enviado diretamente para o seu WhatsApp. Digite-o abaixo para confirmar.'
+      );
+    } catch {
+      setStage2CodeMsg('Erro de conexão ao tentar enviar código pelo WhatsApp.');
+    }
+  };
+
+  const handleStage2VerifyCode = async () => {
+    if (!stage2SentCode) {
+      setStage2CodeMsg('Clique em "Enviar código" primeiro.');
+      return;
+    }
+    if (stage2CodeInput.trim().length < 6) {
+      setStage2CodeMsg('Digite os 6 dígitos recebidos no seu WhatsApp.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/whatsapp-otp', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({
+          whatsapp: stage2Whatsapp,
+          code: stage2CodeInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        setStage2CodeMsg(data.error ?? 'Código incorreto. Verifique seu WhatsApp.');
+        return;
+      }
+      setStage2WhatsappVerified(true);
+      setStage2CodeMsg('WhatsApp confirmado com sucesso!');
+    } catch {
+      setStage2CodeMsg('Erro ao validar código.');
+    }
+  };
+
+  const submitCashProposal = async (numericAmount: number) => {
     setFeedback('');
     setSubmitting(true);
 
@@ -323,10 +498,124 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
       );
       setProposalAmount('');
       setSubmitting(false);
+
+      const stage3Done =
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('mp_profile_completed') === 'true';
+      if (data.proposalAcceptedByMinPrice && !stage3Done) {
+        setShowStage3RequiredModal(true);
+      }
     } catch {
       setFeedback('Erro de conexão ao registrar proposta.');
       setSubmitting(false);
     }
+  };
+
+  const handleStage2SaveAndContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStage2Error('');
+    if (stage2Whatsapp.replace(/\D/g, '').length < 10 || !stage2WhatsappVerified) {
+      setStage2Error('Confirme seu WhatsApp com o código recebido no aplicativo antes de continuar.');
+      return;
+    }
+    if (!stage2Street.trim() || !stage2Number.trim() || !stage2Neighborhood.trim()) {
+      setStage2Error('Preencha Rua, Nº e Bairro (ou consulte pelo CEP).');
+      return;
+    }
+    setStage2Saving(true);
+    try {
+      const profileRes = await fetch(`/api/profile?userId=${encodeURIComponent(userId)}`, {
+        headers: { 'x-user-id': userId },
+      });
+      const existing = profileRes.ok ? (await profileRes.json())?.profile : null;
+
+      const res = await fetch('/api/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId,
+        },
+        body: JSON.stringify({
+          userId,
+          fullName: existing?.fullName || undefined,
+          email: existing?.email || undefined,
+          whatsapp: stage2Whatsapp,
+          whatsappVerified: true,
+          cep: stage2Cep,
+          street: stage2Street,
+          streetNumber: stage2Number,
+          neighborhood: stage2Neighborhood,
+          state: stage2Uf,
+          city: stage2City,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStage2Error(json.error ?? 'Erro ao salvar Etapa 2.');
+        setStage2Saving(false);
+        return;
+      }
+      window.localStorage.setItem('mp_stage2_completed', 'true');
+      window.dispatchEvent(new Event('mp-profile-updated'));
+      setShowStage2Modal(false);
+      setShowStage2SuccessModal(true);
+      setStage2Saving(false);
+
+      if (pendingProposalValue) {
+        const val = pendingProposalValue;
+        setPendingProposalValue(null);
+        await submitCashProposal(val);
+      }
+    } catch {
+      setStage2Error('Erro de conexão ao salvar WhatsApp e Endereço.');
+      setStage2Saving(false);
+    }
+  };
+
+  const handleSaveProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated) {
+      setFeedback('Faça login com Google ou Facebook para salvar sua proposta.');
+      openAuthModal();
+      return;
+    }
+    const numericAmount = parseProposalReais(proposalAmount);
+    if (!numericAmount || numericAmount < 1000) {
+      setFeedback('Informe um valor válido (mínimo R$ 1.000).');
+      return;
+    }
+
+    const stage2Done =
+      typeof window !== 'undefined' &&
+      (window.localStorage.getItem('mp_stage2_completed') === 'true' ||
+        window.localStorage.getItem('mp_profile_completed') === 'true');
+
+    if (!stage2Done) {
+      setPendingProposalValue(numericAmount);
+      setStage2Error('');
+      setStage2CodeMsg('');
+      setShowStage2Modal(true);
+      try {
+        const r = await fetch(`/api/profile?userId=${encodeURIComponent(userId)}`, {
+          headers: { 'x-user-id': userId },
+        });
+        const d = await r.json();
+        const p = d?.profile;
+        if (p) {
+          if (p.whatsapp) setStage2Whatsapp(p.whatsapp);
+          if (p.whatsappVerified) setStage2WhatsappVerified(true);
+          if (p.cep) setStage2Cep(p.cep);
+          if (p.street) setStage2Street(p.street);
+          if (p.streetNumber) setStage2Number(p.streetNumber);
+          if (p.neighborhood) setStage2Neighborhood(p.neighborhood);
+        }
+      } catch {
+        // segue com campos em branco
+      }
+      return;
+    }
+
+    await submitCashProposal(numericAmount);
   };
 
   return (
@@ -386,6 +675,11 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
             </>
           )}
 
+          {vehicle.createdAt && (
+            <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+              {formatPostDateTime(vehicle.createdAt)}
+            </span>
+          )}
           <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
             <span className="rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
               {activeImageIdx + 1}/{galleryImages.length}
@@ -455,9 +749,8 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
               {vehicle.city}, {vehicle.state}
             </span>
           </div>
-          <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
-            <strong className="text-slate-800">Aceito:</strong>{' '}
-            {vehicle.desiredTradeIn || formatDealTypesLabel(vehicle.dealTypes)}
+          <p className="line-clamp-3 text-[11.5px] leading-snug text-slate-600">
+            {renderAceitoSummary(vehicle)}
           </p>
         </div>
 
@@ -531,7 +824,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                   onFocus={handleProposalInputFocus}
                   placeholder="Insira Sua Proposta Aqui"
                   aria-label="Insira Sua Proposta Aqui"
-                  className="h-10 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[16px] font-bold text-slate-900 placeholder:text-[13px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30 md:h-9 md:text-[13px] md:placeholder:text-[12px]"
+                  className="h-10 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[16px] font-bold text-slate-900 placeholder:text-[17px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30 md:h-9 md:text-[13px] md:placeholder:text-[16px]"
                 />
 
                 <div className="relative w-full">
@@ -637,6 +930,11 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
           </>
         )}
 
+        {vehicle.createdAt && (
+          <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+            {formatPostDateTime(vehicle.createdAt)}
+          </span>
+        )}
         <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
           <span className="rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
             {activeImageIdx + 1}/{galleryImages.length}
@@ -709,9 +1007,8 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
               {vehicle.city}, {vehicle.state}
             </span>
           </div>
-          <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
-            <strong className="text-slate-800">Aceito:</strong>{' '}
-            {vehicle.desiredTradeIn || formatDealTypesLabel(vehicle.dealTypes)}
+          <p className="line-clamp-3 text-[11.5px] leading-snug text-slate-600">
+            {renderAceitoSummary(vehicle)}
           </p>
         </div>
       </div>
@@ -796,7 +1093,7 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                 onFocus={handleProposalInputFocus}
                 placeholder="Insira Sua Proposta Aqui"
                 aria-label="Insira Sua Proposta Aqui"
-                className="h-9 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[13px] font-bold text-slate-900 placeholder:text-[12px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30"
+                className="h-9 w-full rounded-xl border-2 border-logo-green bg-[#f8f9fa] px-3 text-[13px] font-bold text-slate-900 placeholder:text-[16px] placeholder:font-medium placeholder:text-slate-400 focus:border-logo-green-hover focus:bg-white focus:outline-none focus:ring-2 focus:ring-logo-green/30"
               />
 
               <div className="relative w-full">
@@ -1000,6 +1297,332 @@ export function VehicleFeedBox({ vehicle, viewMode = 'horizontal' }: VehicleFeed
                 )}
               </div>
             )}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* ETAPA 2: Modal no centro da página para confirmar WhatsApp por código + CEP/Endereço */}
+    {showStage2Modal && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        onClick={() => setShowStage2Modal(false)}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Etapa 2: Confirmar WhatsApp e Endereço"
+      >
+        <form
+          onSubmit={handleStage2SaveAndContinue}
+          onClick={(e) => e.stopPropagation()}
+          className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border-2 border-logo-purple/30 bg-white p-5 shadow-2xl sm:p-6"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <span className="rounded-full bg-logo-green/30 px-2.5 py-0.5 text-[11px] font-extrabold text-logo-purple-950">
+                2º Passo do Cadastro
+              </span>
+              <h3 className="mt-1.5 text-lg font-extrabold text-slate-900">
+                Confirme seu WhatsApp e Endereço para fazer propostas
+              </h3>
+              <p className="text-xs text-slate-600">
+                Para garantir propostas reais e seguras, confirme seu celular por código enviado no WhatsApp e informe seu endereço.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowStage2Modal(false)}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Fechar"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-logo-green/50 bg-logo-green/10 p-3.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-5">
+                <label className="mb-1 block text-xs font-bold text-slate-800">
+                  WhatsApp (com DDD)
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={stage2Whatsapp}
+                  onChange={(e) => {
+                    setStage2Whatsapp(formatStage2Whatsapp(e.target.value));
+                    setStage2WhatsappVerified(false);
+                  }}
+                  placeholder="(67) 99999-0000"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <button
+                  type="button"
+                  onClick={handleStage2SendCode}
+                  className="w-full rounded-lg bg-logo-purple px-3 py-2.5 text-xs font-extrabold uppercase text-white transition hover:bg-logo-purple-light"
+                >
+                  {stage2SentCode ? 'Reenviar' : 'Enviar código'}
+                </button>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-800">Código</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={stage2CodeInput}
+                  onChange={(e) =>
+                    setStage2CodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="000000"
+                  disabled={stage2WhatsappVerified}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-center text-sm font-extrabold tracking-widest text-slate-900 disabled:bg-emerald-50 disabled:text-emerald-800"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleStage2VerifyCode}
+                  disabled={stage2WhatsappVerified}
+                  className={`w-full rounded-lg px-2 py-2.5 text-xs font-extrabold uppercase ${
+                    stage2WhatsappVerified
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-logo-green text-logo-purple-950 hover:bg-logo-green-hover'
+                  }`}
+                >
+                  {stage2WhatsappVerified ? 'OK ✓' : 'Validar'}
+                </button>
+              </div>
+            </div>
+
+            {stage2CodeMsg && (
+              <p
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                  stage2WhatsappVerified
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : 'bg-white text-logo-purple'
+                }`}
+              >
+                {stage2CodeMsg}
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-12">
+            <div className="col-span-1 md:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">
+                CEP {stage2LoadingCep ? '(...)' : ''}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={stage2Cep}
+                onChange={(e) => handleStage2CepChange(e.target.value)}
+                placeholder="79000-000"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+              />
+            </div>
+
+            <div className="col-span-2 md:col-span-3">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">Rua</label>
+              <input
+                type="text"
+                required
+                value={stage2Street}
+                onChange={(e) => setStage2Street(e.target.value)}
+                placeholder="Nome da rua"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 focus:border-logo-purple focus:outline-none"
+              />
+            </div>
+
+            <div className="col-span-1 md:col-span-1">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">Nº</label>
+              <input
+                type="text"
+                required
+                value={stage2Number}
+                onChange={(e) => setStage2Number(e.target.value)}
+                placeholder="Nº"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-slate-900 focus:border-logo-purple focus:outline-none"
+              />
+            </div>
+
+            <div className="col-span-2 md:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">Bairro</label>
+              <select
+                required
+                value={stage2Neighborhood}
+                onChange={(e) => setStage2Neighborhood(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-900 focus:border-logo-purple focus:outline-none"
+              >
+                <option value="">Bairro</option>
+                {stage2Neighborhood &&
+                  !CAMPO_GRANDE_NEIGHBORHOODS.includes(stage2Neighborhood) && (
+                    <option value={stage2Neighborhood}>{stage2Neighborhood}</option>
+                  )}
+                {CAMPO_GRANDE_NEIGHBORHOODS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-1 md:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">UF</label>
+              <select
+                value={stage2Uf}
+                onChange={(e) => {
+                  const nextUf = e.target.value;
+                  if (!UNLOCKED_PROFILE_UFS.includes(nextUf)) return;
+                  setStage2Uf(nextUf);
+                  setStage2City((UNLOCKED_PROFILE_CITIES_BY_UF[nextUf] ?? [])[0] ?? '');
+                }}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-900"
+              >
+                {BRAZIL_STATES.map((st) => {
+                  const unlocked = UNLOCKED_PROFILE_UFS.includes(st.uf);
+                  return (
+                    <option key={st.uf} value={st.uf} disabled={!unlocked}>
+                      {st.uf}
+                      {!unlocked ? ' (em breve)' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="col-span-1 md:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-800">Cidade</label>
+              <select
+                value={stage2City}
+                onChange={(e) => {
+                  const nextCity = e.target.value;
+                  if (!(UNLOCKED_PROFILE_CITIES_BY_UF[stage2Uf] ?? []).includes(nextCity)) return;
+                  setStage2City(nextCity);
+                }}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-900"
+              >
+                {getCitiesByUF(stage2Uf).map((cityName) => {
+                  const unlocked = (UNLOCKED_PROFILE_CITIES_BY_UF[stage2Uf] ?? []).includes(
+                    cityName
+                  );
+                  return (
+                    <option key={cityName} value={cityName} disabled={!unlocked}>
+                      {cityName}
+                      {!unlocked ? ' (em breve)' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </div>
+
+          {stage2Error && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
+              {stage2Error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowStage2Modal(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={stage2Saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-logo-green px-5 py-2.5 text-xs font-extrabold uppercase text-logo-purple-950 transition hover:bg-logo-green-hover disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {stage2Saving ? 'Confirmando...' : 'Confirmar e Enviar Proposta'}
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
+
+    {/* Caixa pequena de confirmação após concluir Etapa 2 */}
+    {showStage2SuccessModal && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        onClick={() => setShowStage2SuccessModal(false)}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          className="w-full max-w-sm rounded-2xl border-2 border-logo-green bg-white p-6 text-center shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-logo-green/25">
+            <CheckCircle2 className="h-7 w-7 text-emerald-600" />
+          </div>
+          <h3 className="text-lg font-extrabold text-slate-900">
+            Você está apto a fazer propostas!
+          </h3>
+          <p className="mt-1.5 text-xs font-medium text-slate-600">
+            Sua proposta foi registrada e seu cadastro de propostas está liberado.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowStage2SuccessModal(false)}
+            className="mt-4 w-full rounded-xl bg-logo-green px-4 py-2.5 text-xs font-extrabold uppercase text-logo-purple-950 hover:bg-logo-green-hover"
+          >
+            Continuar
+          </button>
+        </div>
+      </div>
+    )}
+
+    {/* Aviso Etapa 3 quando a proposta atinge ou supera o valor mínimo aceitável */}
+    {showStage3RequiredModal && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        onClick={() => setShowStage3RequiredModal(false)}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          className="w-full max-w-md rounded-2xl border-2 border-logo-purple bg-white p-6 text-center shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-logo-green/30 text-logo-purple">
+            <ShieldCheck className="h-7 w-7" />
+          </div>
+          <h3 className="text-lg font-extrabold text-slate-900">
+            Sua proposta foi aceita!
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-slate-700">
+            Conclua o 3º passo do seu cadastro para iniciarmos a sua compra.
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Na Etapa 3 você fará a importação do PDF da CNH Digital com reconhecimento facial, foto da placa, número da placa e código RENAVAM.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowStage3RequiredModal(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Depois
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowStage3RequiredModal(false);
+                router.push('/perfil#etapa-3');
+              }}
+              className="rounded-xl bg-logo-purple px-5 py-2.5 text-xs font-extrabold uppercase text-white transition hover:bg-logo-purple-light"
+            >
+              Concluir 3º Passo Agora
+            </button>
           </div>
         </div>
       </div>

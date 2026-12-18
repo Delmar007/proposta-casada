@@ -1,13 +1,21 @@
 import { PIIDetectionResult, PIIFlag } from '@/lib/domain/types';
 
+const NUMBER_WORD =
+  '(?:zero|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|meia|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|vinete|trinta|quarenta|cinquenta|cincoenta|sessenta|secenta|setenta|oitenta|noventa)';
+
 const PHONE_PATTERNS = [
   /(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-.\s]?\d{4}/g,
+  /(?:\(?\d{2}\)?[\s.-]*)?9[\s.-]*\d{4}[\s.-]*\d{4}/g,
   /\b\d{10,11}\b/g,
-  /\b(?:zero|um|dois|três|tres|quatro|cinco|seis|sete|oito|nove)(?:\s+(?:zero|um|dois|três|tres|quatro|cinco|seis|sete|oito|nove)){6,}/gi,
+  new RegExp(
+    `\\b${NUMBER_WORD}(?:(?:\\s+|\\s*,\\s*|\\s*-\\s*|\\s+e\\s+)${NUMBER_WORD}){3,}\\b`,
+    'gi'
+  ),
+  /\b(?:me\s+liga|meu\s+n[uú]mero|chama\s+no|fala\s+comigo\s+no|contato\s+pelo)\b/gi,
 ];
 
 const WHATSAPP_PATTERNS = [
-  /\b(?:whats\s*app|whatsapp|zapzap|zap|wpp|wa\.me)\b/gi,
+  /\b(?:whats\s*app|whatsapp|zapzap|zap|wpp|wa\.me|telegram)\b/gi,
 ];
 
 const EMAIL_PATTERNS = [
@@ -22,9 +30,10 @@ const LINK_PATTERNS = [
 ];
 
 const ADDRESS_PATTERNS = [
-  /\b(?:rua|av\.?|avenida|alameda|travessa|estrada|rodovia)\s+[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ][^\n,]{3,40},?\s*(?:n[º°o]?\.?\s*\d+|\d{1,5})/gi,
-  /\bCEP[:\s]*\d{5}-?\d{3}\b/gi,
-  /\b(?:apto|apartamento|bloco|condomínio|condominio|lote|quadra)\s+[A-Z0-9-]+/gi,
+  /\b(?:rua|r\.|av\.?|avenida|alameda|travessa|estrada|rodovia|praça|praca)\s+[a-záàâãéêíóôõúç0-9][^\n,]{2,45}/gi,
+  /\b(?:cep[:\s]*)?\d{5}-\d{3}\b/gi,
+  /\b(?:bairro|vila|jardim|conjunto|setor)\s+[a-záàâãéêíóôõúç0-9][^\n,]{2,35}/gi,
+  /\b(?:apto|apartamento|bloco|condomínio|condominio|lote|quadra|casa\s+n[º°o]?)\s*[a-z0-9-]+/gi,
 ];
 
 const SOCIAL_MEDIA_PATTERNS = [

@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
         ? Number(body.minConfidentialPrice)
         : undefined,
       description: String(body.description || ''),
+      sellerNotes: body.sellerNotes ? String(body.sellerNotes).slice(0, 600) : undefined,
       images: Array.isArray(body.images) ? body.images : undefined,
       propertyType: body.propertyType ? String(body.propertyType) : undefined,
       totalAreaM2: body.totalAreaM2 ? Number(body.totalAreaM2) : undefined,
